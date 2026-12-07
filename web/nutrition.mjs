@@ -1,4 +1,5 @@
-import {ALERTS, DRY_MAINTENANCE, MAINTENANCE, MILK, POLICY, PREGNANCY, SMALL_RUMINANTS, SPECIES} from './data.mjs';
+import {ALERTS, DRY_MAINTENANCE, GROWING_RAM, LB_KG, MAINTENANCE, MALE_BOVINE, MALE_GOAT_ENERGY, MATURE_RAM, MILK,
+  POLICY, PREGNANCY, SMALL_RUMINANTS, SPECIES} from './data.mjs';
 import {maximize} from './linear.mjs';
 import {speciesAlert} from './health.mjs';
 import {isMonogastric, monogastricAmounts, monogastricReference} from './monogastric.mjs';
@@ -32,7 +33,7 @@ function profileContext(profile) {
   if (profile.concern) reasons.push('healthReview');
   if (profile.recentChange) reasons.push('transitionReview');
   if (profile.grazing) reasons.push('grazingReview');
-  if (profile.pregnancy === 'unknown') reasons.push('pregnancyUnknown');
+  if ((profile.sex ?? 'female') === 'female' && profile.pregnancy === 'unknown') reasons.push('pregnancyUnknown');
   return {reasons, assumptions};
 }
 
@@ -70,12 +71,73 @@ function smallTargets(profile) {
       : ['kearl','smallTables',...(species === 'sheep' ? ['copper'] : []),'nddb']);
 }
 
+function maleTargets(profile) {
+  const {species,sex,weight,goatType = 'meat',maleStage = 'maintenance',dailyGain} = profile;
+  const {reasons,assumptions} = profileContext(profile);
+  const values = {};
+  const sources = ['nddb'];
+  let referenceGain;
+  if (species === 'cow' || species === 'buffalo') {
+    sources.push('icar');
+    const work = profile.workLevel ?? 'light';
+    const table = sex === 'male' && maleStage === 'breeding' ? MALE_BOVINE.breeding
+      : sex === 'castrated' && maleStage === 'working' && ['light','heavy'].includes(work) ? MALE_BOVINE[work] : null;
+    const row = table && interpolate(table,weight);
+    if (row) {
+      [values.dm,values.me,values.cp] = row;
+      assumptions.push('maleCattleReference');
+    }
+  }
+  if (species === 'buffalo' && maleStage === 'working') sources.push('workBuffalo');
+  if (species === 'sheep') {
+    sources.push('copper');
+    if (sex === 'male') {
+      if (maleStage === 'growing') {
+        const row = interpolate(GROWING_RAM,weight);
+        if (row) {
+          [referenceGain,values.dm,values.me,values.cp,values.ca,values.p] = row;
+          assumptions.push('growingRamReference');
+          sources.push('growingRam');
+        }
+      } else if (Object.hasOwn(MATURE_RAM,maleStage)) {
+        const row = interpolate(MATURE_RAM[maleStage],weight / LB_KG);
+        if (row) {
+          const [dm,cp,ca,p] = row;
+          Object.assign(values,{dm:dm * LB_KG,cp:cp * LB_KG * 1000,ca,p});
+          assumptions.push('ramReference');
+          sources.push('matureRam');
+        }
+      }
+    }
+  }
+  if (species === 'goat' || species === 'sheep') sources.push('urinaryStones');
+  if (species === 'goat' && Object.hasOwn(MALE_GOAT_ENERGY.weightRanges,maleStage)
+      && ['meat','dairy'].includes(goatType)) {
+    const [lower,upper] = MALE_GOAT_ENERGY.weightRanges[maleStage];
+    if (weight >= lower && weight <= upper) {
+      const growth = maleStage === 'growing';
+      if (growth && (!finite(dailyGain) || dailyGain < 1 || dailyGain > MALE_GOAT_ENERGY.maxGain)) {
+        return {error:'gainRange'};
+      }
+      const rate = MALE_GOAT_ENERGY[goatType][maleStage][sex];
+      values.me = (rate * weight ** .75 + (growth ? MALE_GOAT_ENERGY.growthPerGram * dailyGain : 0)) / 1000;
+      sources.push('buckEnergy');
+      assumptions.push(goatType === 'meat' ? 'goatMeatEnergy' : 'goatDairyEnergy');
+    }
+  }
+  reasons.push(Object.keys(values).length ? 'malePartialReference' : 'maleNoReference');
+  return {values,reasons,assumptions,sources,species,sex,stage:maleStage,referenceGain,screenOnly:true,
+    recentChange:Boolean(profile.recentChange),starchReview:POLICY.starchReview.dry};
+}
+
 export function targets(profile) {
   const {species, stage, weight, milk, fat, fresh, pregnancy} = profile;
   if (isMonogastric(species)) return monogastricReference(profile);
-  if (!Object.hasOwn(SPECIES, species) || !['dry','lactating'].includes(stage) || !finite(weight)) {
+  if (!Object.hasOwn(SPECIES, species) || !finite(weight) || weight <= 0) {
     return {error:'invalidProfile'};
   }
+  if (['male','castrated'].includes(profile.sex)) return maleTargets(profile);
+  if (!['dry','lactating'].includes(stage)) return {error:'invalidProfile'};
   if (Object.hasOwn(SMALL_RUMINANTS,species)) return smallTargets(profile);
   const lactating = stage === 'lactating';
   const maintenance = interpolate(MAINTENANCE, weight);
@@ -166,14 +228,15 @@ export function assess(rows, catalog, reference) {
   const high = [];
   if (values && portions.length) {
     for (const key of nutrientKeys) {
-      if (incomplete.has(key)) continue;
+      if (incomplete.has(key) || !finite(values[key]) || (key === 'dm' && reference.screenOnly)) continue;
       const minimum = key === 'dm' ? values.dm * POLICY.dryIntakeRange[0] : values[key];
       if (totals[key] < minimum - POLICY.displayTolerance[key]) low.push(key);
     }
     for (const [key, multiplier] of [['dm',POLICY.dryIntakeRange[1]], ['me',POLICY.energyUpper], ['cp',POLICY.proteinUpper]]) {
-      if (!incomplete.has(key) && totals[key] > values[key] * multiplier + POLICY.displayTolerance[key]) high.push(key);
+      if (!reference.screenOnly && !incomplete.has(key) && finite(values[key])
+          && totals[key] > values[key] * multiplier + POLICY.displayTolerance[key]) high.push(key);
     }
-    if (!incomplete.has('ndf') && totals.ndf > reference.maxNdf + POLICY.displayTolerance.ndf) high.push('ndf');
+    if (!incomplete.has('ndf') && finite(reference.maxNdf) && totals.ndf > reference.maxNdf + POLICY.displayTolerance.ndf) high.push('ndf');
   }
   const knownStarch = !incomplete.has('dm') && totals.dm > 0 ? 100 * starchDm / totals.dm : null;
   const mixAlert = id => alerts.push({id,feed:null,...ALERTS[id]});
@@ -181,6 +244,7 @@ export function assess(rows, catalog, reference) {
     if (low.includes('forageNdf') || knownStarch > reference.starchReview) mixAlert('rumenStarch');
     if (reference.recentChange) mixAlert('rumenChange');
     if (alerts.some(alert => alert.id === 'npn') && alerts.some(alert => alert.id === 'trypsin')) mixAlert('npnSoy');
+    if (reference.sex && ['goat','sheep'].includes(reference.species)) mixAlert('maleUrinary');
   }
   return {...result, totals, incomplete, low, high, starch:starchComplete ? knownStarch : null,
     starchMinimum:knownStarch, hold:alerts.some(alert => alert.level === 'hold')};

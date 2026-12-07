@@ -1,8 +1,8 @@
 # Pashu Aahar
 
-[Open the website](https://fazalzama77-sys.github.io/farmer-nutrition-application/) · [Download the Android APK](https://github.com/fazalzama77-sys/farmer-nutrition-application/releases/download/v1.2.0/Pashu-Aahar-v1.2.0.apk)
+[Open the website](https://fazalzama77-sys.github.io/farmer-nutrition-application/) · [Download the Android APK](https://github.com/fazalzama77-sys/farmer-nutrition-application/releases/download/v1.3.0/Pashu-Aahar-v1.3.0.apk)
 
-Pashu Aahar helps farmers and veterinary students check daily rations for adult female cattle, buffaloes, goats and sheep and compare batch mixes for chickens and pigs. The bilingual library has 182 feed entries, with regional names, processing information and species-specific alerts. Enter the current feed, compare a custom mix and see local prices and the actions suggested for any safety concern. The website includes an interactive 400 kg buffalo example. The Android APK bundles the web app for offline use.
+Pashu Aahar helps farmers and veterinary students check feed for cattle, buffaloes, goats, sheep, chickens and pigs. Results show nutrient bars, estimated cost and a concise feed alert with details on tap. Ruminant profiles include females, intact males and castrated males, with nutrient comparisons where suitable references are available. The Hindi and English library includes 182 feeds. Try the built-in 400 kg buffalo example or enter your own feeds. The Android APK works offline.
 
 The calculations use published reference tables and average feed composition. Independent animal nutrition review and physical Android-device testing are pending. See the [data audit](DATA.md) for the exact values, eligibility limits and sources.
 

@@ -1,5 +1,10 @@
 export const HEALTH_SOURCES = {
   grainOverload:['Merck Veterinary Manual, Grain Overload in Ruminants','https://www.merckvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/grain-overload-in-ruminants'],
+  buckEnergy:['Illinois State Veterinary Medical Association, Backyard Goat Nutrition, table 2 (NRC 2007)','https://www.isvma.org/wp-content/uploads/2021/09/BackyardGoatNutrition.pdf#page=8'],
+  urinaryStones:['Merck Veterinary Manual, Urolithiasis in Ruminants','https://www.merckvetmanual.com/urinary-system/noninfectious-diseases-of-the-urinary-system-in-large-animals/urolithiasis-in-ruminants'],
+  workBuffalo:['ICAR–CIRB, Buffalopedia, Feeding of Working Buffalo Bullocks','https://buffalopedianew.cirb.res.in/balanced-ration/'],
+  growingRam:['ICARDA, Sheep Fattening training manual, table 2b (Kearl 1982)','https://mel.cgiar.org/reporting/download/hash/0769e93281f27c0550d9e713b50a2b84#page=16'],
+  matureRam:['New Mexico State University Extension, Sheep Nutrition, table 3 (NRC 2007)','https://pubs.nmsu.edu/_circulars/CR685.pdf#page=6'],
   feedChange:['Merck Veterinary Manual, Simple Indigestion in Ruminants','https://www.merckvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/simple-indigestion-in-ruminants'],
   dairyStarch:['Merck Veterinary Manual, NASEM feeding guidelines for large-breed dairy cattle','https://www.merckvetmanual.com/multimedia/table/feeding-guidelines-for-large-breed-dairy-cattle'],
   ureaRisk:['Merck Veterinary Manual, Nonprotein Nitrogen Toxicosis','https://www.merckvetmanual.com/toxicology/nonprotein-nitrogen-toxicosis/nonprotein-nitrogen-toxicosis-in-animals'],
@@ -18,6 +23,10 @@ const alert = (en,hi,text,translation,level,sources,category = 'factor') =>
   ({name:[en,hi],text:[text,translation],level,sources,category});
 
 export const HEALTH_ALERTS = {
+  maleUrinary:alert('Urinary blockage risk','पेशाब रुकने का खतरा',
+    'Male and castrated male goats and sheep can develop urinary stones. Provide clean water and ask a veterinarian to review the whole ration’s mineral balance. Straining without passing urine is an emergency.',
+    'नर और बधिया बकरों व भेड़ों में पेशाब की पथरी हो सकती है। साफ़ पानी दें और पूरे आहार का खनिज संतुलन पशु चिकित्सक से जँचवाएँ। ज़ोर लगाने पर भी पेशाब न निकले तो तुरंत पशु चिकित्सक को बुलाएँ।',
+    'watch',['urinaryStones'],'management'),
   phytate:alert('Phytate','फाइटेट',
     'In chickens and pigs much of the phosphorus bound to phytate is less available. Check the available or digestible phosphorus result for that species.',
     'मुर्गी और सूअर में फाइटेट से बँधा फॉस्फोरस कम उपयोग होता है। उस पशु के लिए उपलब्ध या पाच्य फॉस्फोरस का मान देखें।','watch',[750,'bisChicken']),

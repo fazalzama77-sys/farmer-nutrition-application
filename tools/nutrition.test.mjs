@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ALERTS, FEEDS, GROUPS, SOURCES} from '../web/data.mjs';
 import {assess, feedAlerts, plan, rowNutrients, targets} from '../web/nutrition.mjs';
+import {chartPositions, comparison} from '../web/comparison.mjs';
 
 const catalog = Object.fromEntries(FEEDS.map(feed => [feed.id,feed]));
 const buffalo = {species:'buffalo',stage:'lactating',weight:400,milk:8,fat:7,fresh:'established',pregnancy:'none'};
@@ -13,6 +14,48 @@ const current = [
   ['wheatStraw',5],['maizeGreen',14],['bran',1.5],['mustard',0.5],
 ].map(([id,qty]) => ({id,qty,condition:'normal'}));
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
+
+test('male goat profiles use sex and stage-specific energy and omit unsupported nutrient targets', () => {
+  const wether = {species:'goat',sex:'castrated',weight:30,goatType:'meat',maleStage:'maintenance',pregnancy:'unknown'};
+  const reference = targets(wether);
+  near(reference.values.me,101 * 30 ** .75 / 1000);
+  near(targets({...wether,sex:'male'}).values.me,116 * 30 ** .75 / 1000);
+  near(targets({...wether,maleStage:'growing',dailyGain:100}).values.me,(108 * 30 ** .75 + 552) / 1000);
+  assert.equal(targets({...wether,maleStage:'growing'}).error,'gainRange');
+  assert.deepEqual(targets({...wether,weight:5}).values,{});
+  assert.deepEqual(reference.reasons,['malePartialReference']);
+  assert.equal(reference.values.cp,undefined);
+  const check = assess([{id:'corn',qty:1}],catalog,reference);
+  assert.ok(check.alerts.some(alert => alert.id === 'maleUrinary'));
+  assert.equal(comparison(check,reference,'cp').status,'Guide');
+  assert.equal(plan(stock,catalog,reference,current).status,'restricted');
+});
+
+test('male classes use their own sources and pig profiles cannot select a sow stage', () => {
+  const male = {species:'buffalo',sex:'male',weight:400,maleStage:'breeding'};
+  near(targets(male).values.me,13.8);
+  const work = {...male,sex:'castrated',maleStage:'working'};
+  near(targets(work).values.me,16.6);
+  near(targets({...work,workLevel:'heavy'}).values.me,22.1);
+  assert.deepEqual(targets({...male,weight:800}).values,{});
+  const ram = targets({species:'sheep',sex:'male',maleStage:'growing',weight:50});
+  near(ram.values.me,3.48);
+  near(ram.referenceGain,100);
+  assert.equal(targets({species:'pig',sex:'male',monoStage:'sowLate'}).error,'monoStageRequired');
+  const boar = targets({species:'pig',sex:'male',monoStage:'pigAdultMale'});
+  assert.deepEqual(boar.values,{});
+  near(assess([{id:'corn',qty:5}],catalog,boar).totals.me,.9 * catalog.corn.pigMe);
+});
+
+test('a nutrient chart keeps its reference marker and leaves missing data unfilled', () => {
+  const reference = targets(buffalo);
+  const value = comparison(assess(current,catalog,reference),reference,'me');
+  assert.equal(value.status,'Missing');
+  assert.ok(value.amount > 0);
+  assert.equal(chartPositions(value).fill,null);
+  assert.ok(chartPositions(value).min > 0);
+  assert.ok(chartPositions(value).max > chartPositions(value).min);
+});
 
 test('the expanded catalogue has unique bilingual entries and traceable references', () => {
   assert.equal(new Set(FEEDS.map(feed => feed.id)).size, FEEDS.length);

@@ -56,6 +56,12 @@ export const isMonogastric = species => species === 'chicken' || species === 'pi
 
 export function monogastricReference(profile) {
   const {species, weight, monoStage} = profile;
+  if (species === 'pig' && monoStage === 'pigAdultMale' && ['male','castrated'].includes(profile.sex)) {
+    const metricKeys = ['me','cp','ca','p','sttdP','lys','meth','saa','thr'];
+    return {species,mono:true,stage:monoStage,standard:{min:{},max:{}},weighting:.9,energyKey:'pigMe',
+      values:{},metricKeys,reasons:[...(profile.concern ? ['healthReview'] : []),'maleNoReference'],
+      assumptions:['pigReferenceAssumption'],sources:['managePig']};
+  }
   let standard;
   let weighting;
   let energyKey;
@@ -65,6 +71,7 @@ export function monogastricReference(profile) {
     weighting = 1;
     energyKey = monoStage.startsWith('broiler') || ['layerChick','layerGrower','layerPreLay'].includes(monoStage) ? 'broilerMe' : 'adultChickenMe';
   } else {
+    if (Object.hasOwn(PIG_SOW_STAGES,monoStage) && ['male','castrated'].includes(profile.sex)) return {error:'monoStageRequired'};
     if (monoStage === 'pigGrowth') {
       if (!Number.isFinite(weight) || weight < 5 || weight > 135) return {error:'pigWeightRange'};
       standard = PIG_BANDS.find(([, upper]) => weight < upper || upper === 135)?.[2];
@@ -92,7 +99,7 @@ function ingredientValue(feed, key, energyKey) {
 
 export function monogastricAmounts(portions, reference) {
   const {energyKey, standard, weighting} = reference;
-  const keys = Object.keys(MONO_METRICS).filter(key => Object.hasOwn(reference.values,key));
+  const keys = reference.metricKeys ?? Object.keys(MONO_METRICS).filter(key => Object.hasOwn(reference.values,key));
   const weight = portions.reduce((total,{row}) => total + row.qty, 0);
   const dryMatters = portions.map(({feed,row}) => Number.isFinite(feed.dm) ? row.qty * feed.dm / 100 : null);
   const allKnown = dryMatters.every(value => value != null);

@@ -1,14 +1,15 @@
-import {ALERTS, DATA_VERSION, FEEDS, GROUPS, NUTRIENTS, POLICY, SOURCES, SPECIES} from './data.mjs';
+import {DATA_VERSION, FEEDS, GROUPS, MALE_GOAT_ENERGY, NUTRIENTS, POLICY, SOURCES, SPECIES} from './data.mjs';
 import {assess, feedAlerts, nutrientKeys, plan, targets} from './nutrition.mjs';
 import {CHICKEN_STAGES, isMonogastric, MONO_METRICS, PIG_SOW_STAGES} from './monogastric.mjs';
 import {HEALTH_STRINGS} from './health-strings.mjs';
+import {chartPositions, comparison} from './comparison.mjs';
 import {STRINGS} from './strings.mjs';
 import {escape, icon} from './ui.mjs';
 
 const app = document.querySelector('#app');
 const storageKey = 'pashu-aahar.v1';
 const blankProfile = () => ({species:'buffalo', name:'', weight:null, estimatedWeight:false,
-  stage:'lactating', monoStage:'', milk:null, fat:null, fresh:'unknown', pregnancy:'unknown', grazing:false, concern:false, recentChange:false});
+  sex:'female', stage:'lactating', maleStage:'maintenance', monoStage:'', milk:null, fat:null, fresh:'unknown', pregnancy:'unknown', grazing:false, concern:false, recentChange:false});
 const blankDraft = () => ({profile:blankProfile(), current:[], custom:[], stock:[], method:'nearby', sample:false});
 let localAvailable = true;
 let stored = {};
@@ -40,7 +41,7 @@ const feedName = feed => pick(feed.name);
 const nutrientName = (key, mono = false) => (mono ? MONO_METRICS : NUTRIENTS)[key][index()];
 const nutrientUnit = key => NUTRIENTS[key][2 + index()];
 const batch = () => isMonogastric(draft.profile.species);
-const qtyUnit = () => t(batch() ? 'kgBatch' : 'kgDay');
+const qtyUnit = () => t(batch() ? 'kgShort' : 'kgDay');
 const number = value => value == null || value === '' ? null : Number(value);
 const batchFields = ['cf','availableP','sttdP','lys','meth','saa','thr','broilerMe','adultChickenMe','pigMe'];
 const rowId = () => globalThis.crypto?.randomUUID?.() ?? String(Date.now() + Math.random());
@@ -72,32 +73,25 @@ function profileName() {
 function profileLine() {
   const p = draft.profile;
   return [profileName(), p.weight == null ? null : `${fmt(p.weight)} ${nutrientUnit('dm')}`,
-    batch() ? p.monoStage && t(p.monoStage) : p.stage === 'lactating' && !SPECIES[p.species].earlyWeeks && p.milk != null
-      ? `${fmt(p.milk)} ${t('milk').toLocaleLowerCase(language)}` : t(p.stage)].filter(Boolean).join(' · ');
+    batch() ? p.monoStage && t(p.monoStage) : p.sex && p.sex !== 'female' ? t(p.sex) :
+      p.stage === 'lactating' && !SPECIES[p.species].earlyWeeks && p.milk != null ? `${fmt(p.milk)} ${t('kgMilkDay')}` : t(p.stage)]
+    .filter(Boolean).join(' · ');
 }
 
 function header() {
   const nav = [['ration','grid'],['library','leaf'],['saved','bookmark']];
   return `<header class="site-header"><div class="header-inner">
-    <button class="brand" type="button" data-view="ration" aria-label="${t('brand')}"><img src="assets/feed.svg" alt="" width="42" height="42"><span><strong>${t('brand')}</strong><small>${t('dairy')}</small></span></button>
-    <nav aria-label="${t('ration')}">${nav.map(([key,glyph]) => `<button type="button" data-view="${key}" ${view === key ? 'aria-current="page"' : ''}>${icon(glyph)}${t(key)}</button>`).join('')}</nav>
-    <div class="language">${icon('globe')}<select id="language" aria-label="${t('language')}"><option value="en"${selected('en',language)}>English</option><option value="hi"${selected('hi',language)}>हिन्दी</option></select></div>
+    <button class="brand" type="button" data-action="profile" aria-label="${t('brand')}"><img src="assets/feed.svg" alt="" width="36" height="36"><strong>${t('brand')}</strong></button>
+    <nav aria-label="${t('ration')}">${nav.map(([key,glyph]) => `<button type="button" data-view="${key}" title="${t(key)}" aria-label="${t(key)}" ${view === key ? 'aria-current="page"' : ''}>${icon(glyph)}<span class="nav-wide">${t(key)}</span>${key !== 'ration' ? `<span class="nav-compact">${t(key + 'Compact')}</span>` : ''}</button>`).join('')}</nav>
+    <div class="language"><select id="language" aria-label="${t('language')}"><option value="en"${selected('en',language)}>EN</option><option value="hi"${selected('hi',language)}>हिं</option></select></div>
   </div></header>`;
 }
 
 function hero() {
   return `<section class="hero"><div class="hero-copy">
-    <h1>${t('hero')}</h1><p>${t('heroText')}</p>
+    <h1>${t('hero')}</h1>
     ${action('example', t('example'), 'hero-button', 'next')}
   </div><img class="hero-photo" src="assets/buffalo-farm.webp" alt="${t('buffaloPhoto')}" width="1500" height="900"></section>`;
-}
-
-function stages() {
-  const sequence = ['profile','current','results'];
-  const active = sequence.indexOf(step);
-  return `<ol class="stages">${sequence.map((key, i) => `<li><button type="button" data-step="${key}" ${active === i ? 'aria-current="step"' : ''} ${i > active ? 'disabled' : ''}>
-    <span>${i < active ? icon('check') : i + 1}</span>${t(key)}
-  </button></li>`).join('')}</ol>`;
 }
 
 function sectionTitle(title, body, glyph) {
@@ -105,7 +99,8 @@ function sectionTitle(title, body, glyph) {
 }
 
 function actionCallout(key, urgent = false, feeds = []) {
-  return `<div class="safety-callout ${urgent ? 'urgent' : ''}">${icon('alert')}<div><h3>${t(key)}</h3><p>${t(key + 'Text')}</p>
+  const description = key === 'vetNow' ? 'sickBrief' : key === 'suspectAction' ? 'suspectBrief' : key + 'Text';
+  return `<div class="safety-callout ${urgent ? 'urgent' : ''}">${icon('alert')}<div><h3>${t(key)}</h3><p>${t(description)}</p>
     ${feeds.length ? `<p><strong>${escape(feeds.join(', '))}</strong></p>` : ''}</div></div>`;
 }
 
@@ -113,9 +108,10 @@ function profileForm() {
   const p = draft.profile;
   const species = SPECIES[p.species];
   const small = Boolean(species.earlyWeeks);
+  const male = !batch() && ['male','castrated'].includes(p.sex);
   const input = (key, label, props) => `<label class="field">${t(label)}<input data-profile="${key}" ${props} value="${escape(p[key])}"></label>`;
-  const select = (key, label, options) => `<label class="field">${t(label)}<select data-profile="${key}">${options.map(([value,text]) =>
-    `<option value="${value}"${selected(value,p[key])}>${text}</option>`).join('')}</select></label>`;
+  const select = (key, label, options, valueNow = p[key]) => `<label class="field">${t(label)}<select data-profile="${key}">${options.map(([value,text]) =>
+    `<option value="${value}"${selected(value,valueNow)}>${text}</option>`).join('')}</select></label>`;
   const toggle = (key,label = key) => `<label class="checkbox"><input type="checkbox" data-profile="${key}"${checked(p[key])}> ${t(label)}</label>`;
   const milkBounds = p.species === 'cow' ? [3,7] : [4,10];
   const pregnancyOptions = [['unknown',t('unknown')],['none',t('none')],['early',t(small ? 'smallEarly' : 'early')],
@@ -123,29 +119,52 @@ function profileForm() {
       : (p.species === 'buffalo' ? [6,7,8,9] : [6,7,8]).map(value => [String(value), `${value} ${t('months')}`]))];
   const smallStages = small ? [['unknown',t('unknown')],['recent',t('recent')],
     ['established',`3–${species.earlyWeeks} ${t('weeksAfter')}`], ['lateLactation',`${species.earlyWeeks}+ ${t('overWeeks')}`]] : [];
-  const phases = p.species === 'chicken' ? Object.keys(CHICKEN_STAGES) : ['pigGrowth',...Object.keys(PIG_SOW_STAGES)];
-  const batchProfile = `${select('monoStage','monoStage',[['',t('choosePhase')],...phases.map(key => [key,t(key)])])}
+  const poultry = p.species === 'chicken';
+  const birdUse = p.birdUse || (p.monoStage?.startsWith('broiler') ? 'broiler' : p.monoStage?.startsWith('layer') ? 'layer' : '');
+  const phaseNames = {
+    broilerStarter:'chickPhase',broilerGrower:'growingPhase',broilerFinisher:'meatFinisher',
+    layerChick:'chickPhase',layerGrower:'growingPhase',layerPreLay:'beforeEggs',layerEarly:'earlyEggs',layerLate:'lateEggs',
+  };
+  const phases = poultry ? Object.keys(CHICKEN_STAGES).filter(key => birdUse && key.startsWith(birdUse))
+    : ['pigGrowth', ...(['male','castrated'].includes(p.sex) ? ['pigAdultMale'] : Object.keys(PIG_SOW_STAGES))];
+  const bovine = ['cow','buffalo'].includes(p.species);
+  const goals = ['maintenance','growing',...(p.sex === 'male' ? ['breeding'] : []),
+    ...(p.sex === 'castrated' && bovine ? ['working'] : [])];
+  const batchProfile = `
+    ${!poultry ? select('sex','animalSex',[['group',t('group')],['female',t('female')],['male',t('male')],['castrated',t('castrated')]],p.sex ?? 'group') : ''}
+    ${phases.length ? select('monoStage','monoStage',[['',t('choosePhase')],...phases.map(key => [key,t(phaseNames[key] ?? key)])]) : ''}
     ${p.monoStage === 'pigGrowth' ? input('weight','weight','type="number" inputmode="decimal" min="5" max="135" step="any" placeholder="35" required') : ''}`;
   return `<section class="panel">
-    ${sectionTitle('animalHeading','animalHint','cow')}
-    ${draft.sample ? `<p class="notice neutral">${icon('info')}${t('useExample')}</p>` : ''}
+    <h2 class="form-title">${t('chooseAnimal')}</h2>
     <form id="profile-form">
       <div class="animal-choices">${Object.keys(SPECIES).map(key => `<button type="button" class="animal-choice" data-species="${key}" aria-pressed="${p.species === key}">
-        ${icon(key,'animal-icon')}<span>${t(key)}</span><span class="choice-mark">${p.species === key ? icon('check') : ''}</span>
+        <span class="animal-symbol">${icon(key,'animal-icon')}</span><span>${t(key)}</span>
       </button>`).join('')}</div>
+      ${poultry ? `<fieldset class="bird-choice"><legend>${t('birdUse')}</legend>
+        ${[['broiler','meatBirds','chicken'],['layer','eggBirds','egg']].map(([key,label,glyph]) => `
+          <button type="button" data-bird-use="${key}" aria-pressed="${birdUse === key}">${icon(glyph)}${t(label)}</button>`).join('')}
+      </fieldset>` : ''}
       <div class="form-grid">${batch() ? batchProfile : `
-        ${input('weight','weight',`type="number" inputmode="decimal" step="any" min="${species.weight[0]}" max="${p.stage === 'dry' ? species.dryMax : species.weight[1]}" placeholder="${species.exampleWeight}" required`)}
+        ${select('sex','animalSex',[['female',t('female')],['male',t('male')],['castrated',t('castrated')]],p.sex ?? 'female')}
+        ${input('weight','weight',`type="number" inputmode="decimal" step="any" min="${male ? 1 : species.weight[0]}" max="${male ? 1500 : p.stage === 'dry' ? species.dryMax : species.weight[1]}" placeholder="${species.exampleWeight}" required`)}
+        ${male ? `
+        ${select('maleStage','feedingGoal',goals.map(key => [key,t(key)]),goals.includes(p.maleStage) ? p.maleStage : 'maintenance')}
+        ${p.species === 'goat' && (!p.maleStage || ['maintenance','growing'].includes(p.maleStage)) ? select('goatType','goatType',[['meat',t('meatType')],['dairy',t('dairyType')]],p.goatType ?? 'meat') : ''}
+        ${p.species === 'goat' && p.maleStage === 'growing' ? input('dailyGain','dailyGain',`type="number" min="1" max="${MALE_GOAT_ENERGY.maxGain}" step="any" inputmode="decimal" placeholder="100" required`) : ''}
+        ${bovine && p.maleStage === 'working' ? select('workLevel','workLevel',[['light',t('lightWork')],['heavy',t('heavyWork')]],p.workLevel ?? 'light') : ''}` : `
         ${select('stage',small ? 'smallStage' : 'stage',[['lactating',t('lactating')],['dry',t('dry')]])}
         ${select('pregnancy','pregnancy',pregnancyOptions)}
         ${p.stage === 'lactating' && small ? select('fresh','smallFresh',smallStages) : ''}
         ${p.stage === 'lactating' && !small ? `
           ${input('milk','milk',`type="number" inputmode="decimal" min="0.1" max="${POLICY.milkMax[p.species]}" step="any" placeholder="8" required`)}
-          ${input('fat','fat',`type="number" inputmode="decimal" min="${milkBounds[0]}" max="${milkBounds[1]}" step="any" placeholder="${milkBounds.join('–')}" title="${t('fatHint')}"`)}
           ${select('fresh','fresh',[['unknown',t('unknown')],['established',t('established')],['recent',t('recent')]])}` : ''}
-      `}</div>
-      <div class="checkboxes">${toggle('concern',batch() ? 'groupConcern' : 'concern')}${toggle('grazing',batch() ? 'extraIntake' : 'grazing')}${batch() ? '' : toggle('recentChange')}</div>
+      `}`}</div>
+      ${poultry && birdUse ? `<p class="field-hint">${t('phaseHint')}</p>` : ''}
       ${p.concern ? actionCallout('vetNow',true) : ''}
-      <details class="profile-details" ${p.name || p.estimatedWeight ? 'open' : ''}><summary>${t('moreProfile')}</summary>
+      <details class="profile-details" ${p.concern || p.grazing || p.recentChange || p.name ? 'open' : ''}><summary>${t('lessOptions')}</summary>
+        <div class="checkboxes">${toggle('concern',batch() ? 'groupConcern' : 'concern')}${toggle('grazing',batch() ? 'extraIntake' : 'grazing')}${batch() ? '' : toggle('recentChange')}</div>
+        ${poultry && birdUse === 'broiler' ? select('birdSex','animalSex',[['group',t('group')],['male',t('male')],['female',t('female')]],p.birdSex ?? 'group') : ''}
+        ${!batch() && !male && !small && p.stage === 'lactating' ? input('fat','fat',`type="number" inputmode="decimal" min="${milkBounds[0]}" max="${milkBounds[1]}" step="any" placeholder="${milkBounds.join('–')}" title="${t('fatHint')}"`) : ''}
         ${input('name','animalName',`type="text" maxlength="50" placeholder="${t('nameHint')}"`)}${batch() ? '' : toggle('estimatedWeight')}
       </details>
       <div class="form-actions"><button class="button primary" type="submit">${t('next')}${icon('next')}</button></div>
@@ -156,20 +175,27 @@ function rowsEditor(key) {
   const stock = key === 'stock';
   const rows = draft[key];
   const qtyKey = stock ? 'max' : 'qty';
-  const qtyLabel = stock ? t('maxKg') : qtyUnit();
+  const changeUnit = !stock && (batch() || SPECIES[draft.profile.species].earlyWeeks);
+  const qtyLabel = stock ? t('maxKg') : changeUnit ? t('mixWeightLabel') : qtyUnit();
   return rows.length ? `<div class="edit-rows">${rows.map((row,i) => {
     const feed = catalog[row.id];
     if (!feed) return '';
     const alerts = feedAlerts(feed,draft.profile.species);
-    const hasAlerts = alerts.length > 0 || row.condition !== 'normal';
+    const flagged = row.condition !== 'normal';
+    const grams = changeUnit && row.unit === 'g';
+    const conversion = grams ? 1000 : 1;
+    const displayed = row[qtyKey] == null ? '' : Number((row[qtyKey] * conversion).toFixed(6));
     return `<div class="edit-row">
       <div class="feed-caption"><span class="feed-mark ${feed.group}">${icon(feed.group === 'fresh' ? 'leaf' : 'layers')}</span><div>
-        <strong>${escape(feedName(feed))}</strong><small>${pick(GROUPS[feed.group])}</small>
-        ${hasAlerts ? `<span class="feed-alert">${icon('alert')}${alerts.map(alert => escape(pick(alert.name))).concat(row.condition !== 'normal' ? [t('suspect')] : []).join(' · ')}</span>` : ''}
+        <strong>${escape(feedName(feed))}</strong>
+        ${flagged || alerts.some(alert => alert.level === 'hold') ? `<span class="feed-alert">${icon('alert')}${t(flagged ? 'condition' : 'heldShort')}</span>` : ''}
       </div><button class="icon-button" type="button" data-remove="${key}:${i}" aria-label="${escape(t('remove') + ' ' + feedName(feed))}">${icon('x')}</button></div>
-      <label class="field">${qtyLabel}<input aria-label="${escape(feedName(feed) + ' ' + qtyLabel)}" data-row="${key}:${i}:${qtyKey}" type="number" min="0.001" max="${batch() ? 100000 : 150}" step="any" inputmode="decimal" value="${escape(row[qtyKey])}" required></label>
+      <div class="quantity-fields">
+        <label class="field">${qtyLabel}<input aria-label="${escape(feedName(feed) + ' ' + qtyLabel)}" data-row="${key}:${i}:${qtyKey}" type="number" min="${0.001 * conversion}" max="${(batch() ? 100000 : 150) * conversion}" step="any" inputmode="decimal" value="${displayed}" required></label>
+        ${changeUnit ? `<label class="field quantity-unit"><span class="sr-only">${escape(feedName(feed))}</span><select aria-label="${escape(feedName(feed))} · ${t('mixWeightLabel')}" data-row="${key}:${i}:unit"><option value="kg"${selected(false,grams)}>${t('kgShort')}</option><option value="g"${selected(true,grams)}>${t('gramShort')}</option></select></label>` : ''}
+      </div>
       <details class="row-details" ${row.condition !== 'normal' || (stock && draft.method === 'cost') ? 'open' : ''}>
-        <summary>${t('rowDetails')}</summary><div class="form-grid">
+        <summary>${t('feedIssue')}</summary><div class="form-grid">
           <label class="field">${t('price')}<input data-row="${key}:${i}:price" type="number" min="0" max="10000" step="any" inputmode="decimal" value="${escape(row.price)}"></label>
           <label class="field">${t('condition')}<select data-row="${key}:${i}:condition">${['normal','suspect','uncertain'].map(value =>
             `<option value="${value}"${selected(value,row.condition)}>${t(value)}</option>`).join('')}</select></label>
@@ -182,42 +208,73 @@ function rowsEditor(key) {
 function currentForm() {
   const suspect = draft.current.some(row => row.condition && row.condition !== 'normal');
   return `<section class="panel">
-    ${sectionTitle(batch() ? 'batchHeading' : 'dailyHeading',batch() ? 'batchHint' : 'dailyHint','layers')}
-    <p class="profile-chip">${icon(draft.profile.species)}${escape(profileLine())}</p>
-    ${SPECIES[draft.profile.species].earlyWeeks ? `<p class="short-note">${t('gramsTip')}</p>` : ''}
+    <div class="flow-heading"><div><p class="profile-chip">${icon(draft.profile.species)}${escape(profileLine())}</p><h2>${t(batch() ? 'mixEditorTitle' : 'feedEditorTitle')}</h2></div>
+      ${action('profile',t('editAnimal'),'quiet','edit')}</div>
+    <p class="field-hint">${t(batch() ? 'mixExample' : 'dailyHint')}</p>
     ${draft.profile.concern ? actionCallout('vetNow',true) : suspect ? actionCallout('suspectAction',true) : ''}
     <form id="current-form">
       ${rowsEditor('current')}
-      <div class="actions">${action('pick-current',t('addFeed'),'secondary','plus')}</div>
-      <div class="form-actions">${action('profile',t('back'),'quiet','back')}<button type="submit" class="button primary">${t('checkRation')}${icon('next')}</button></div>
+      <div class="form-actions feed-actions">${action('pick-current',t('addFeed'),'secondary','plus')}<button type="submit" class="button primary" ${draft.current.length ? '' : 'disabled'}>${t('checkRation')}${icon('next')}</button></div>
+      ${batch() && draft.current.length ? `<p class="mix-total" data-total="current">${mixTotal('current')}</p>` : ''}
     </form>
   </section>`;
+}
+
+function mixTotal(key) {
+  const weight = draft[key].reduce((sum,row) => sum + (row.qty || 0),0);
+  return `${t('mixTotal')} · ${quantity(weight)} ${t('kgShort')}`;
 }
 
 function nutrientTable(check, reference) {
   const mono = reference.mono;
   const unit = key => mono ? key === 'me' ? 'kcal/kg' : '%' : nutrientUnit(key);
-  const refValue = key => {
-    if (mono) {
-      const value = reference.values[key];
-      const prefix = Object.hasOwn(reference.standard.min,key) ? '≥ ' : Object.hasOwn(reference.standard.max,key) ? '≤ ' : '≈ ';
-      return prefix + (Array.isArray(value) ? value.map(item => fmt(item)).join('–') : fmt(value));
-    }
-    if (key === 'dm') return `${fmt(reference.values.dm * POLICY.dryIntakeRange[0])}–${fmt(reference.values.dm * POLICY.dryIntakeRange[1])}`;
-    return key === 'ndf' ? `${fmt(reference.values.ndf)}–${fmt(reference.maxNdf)}` : fmt(reference.values[key]);
-  };
   return `<div class="table-wrap"><table class="nutrients"><thead><tr><th scope="col">${t('supply')}</th>
     <th scope="col">${t('reference')}</th><th scope="col">${t('status')}</th></tr></thead><tbody>
-    ${(mono ? Object.keys(MONO_METRICS).filter(key => Object.hasOwn(reference.values,key)) : nutrientKeys).map(key => {
-      const incomplete = check.incomplete.has(key);
-      const amount = check.totals[key];
-      const info = mono && Object.hasOwn(reference.standard.info ?? {},key);
-      const level = incomplete ? 'unknownValue' : info ? 'monoReferenceOnly' : check.low.includes(key) ? 'low' : check.high.includes(key) ? 'high' : 'within';
+    ${(mono ? reference.metricKeys ?? Object.keys(MONO_METRICS).filter(key => Object.hasOwn(reference.values,key)) : nutrientKeys).map(key => {
+      const {incomplete,amount,status,bounds} = comparison(check,reference,key);
       const known = mono && incomplete && check.knownShare[key] != null
         ? `<small class="coverage">${fmt(100 * check.knownShare[key],0)}% ${t('completeCoverage')}</small>` : '';
-      return `<tr><th scope="row"><span>${nutrientName(key,mono)}</span><strong>${amount == null || (incomplete && amount === 0) ? '—' : `${incomplete ? '≥ ' : ''}${fmt(amount)} ${unit(key)}`}</strong>${known}</th>
-        <td>${refValue(key)} <small>${unit(key)}</small></td><td><span class="state ${level}">${t(level)}</span></td></tr>`;
+      return `<tr><th scope="row"><span>${nutrientName(key,mono)}</span><strong>${amount == null ? '—' : `${incomplete ? '≥ ' : ''}${fmt(amount)} ${unit(key)}`}</strong>${known}</th>
+        <td>${formattedBounds(bounds)} ${bounds ? `<small>${unit(key)}</small>` : ''}</td><td><span class="state chart-${status.toLowerCase()}">${t('chart' + status)}</span></td></tr>`;
     }).join('')}</tbody></table></div>`;
+}
+
+function formattedBounds(bounds, divide = 1) {
+  if (!bounds) return '—';
+  const value = x => fmt(x / divide);
+  const {min,max,guide} = bounds;
+  if (Array.isArray(guide)) return guide.map(value).join('–');
+  if (guide != null) return `≈ ${value(guide)}`;
+  if (min != null && max != null) return `${value(min)}–${value(max)}`;
+  return min != null ? `≥ ${value(min)}` : `≤ ${value(max)}`;
+}
+
+function nutrientChart(check, reference) {
+  const keys = reference.species === 'chicken' ? [['me','energyShort'],['cp','proteinShort'],['ca','calciumShort'],['availableP','phosphorusShort']]
+    : reference.species === 'pig' ? [['me','energyShort'],['lys','lysineShort'],['ca','calciumShort'],['sttdP','digestiblePhosphorusShort']]
+    : [['dm'],['me','energyShort'],['cp','proteinShort'],['forageNdf','fibreShort']];
+  return `<section class="nutrient-overview" aria-labelledby="nutrient-heading">
+    <header class="chart-head"><h3 id="nutrient-heading">${t('chartHeading')}</h3>
+      ${reference.mono ? `<p>${t(reference.species === 'chicken' ? 'chickenChartBasis' : 'pigChartBasis')}</p>` : ''}</header>
+    <div class="nutrient-chart">${keys.map(([key,label]) => {
+      const values = comparison(check,reference,key);
+      const {amount,incomplete,bounds,status} = values;
+      const {fill,min,max} = chartPositions(values);
+      const chickenEnergy = reference.species === 'chicken' && key === 'me';
+      const divide = chickenEnergy ? 10 : 1;
+      const unit = chickenEnergy ? t('per100g') : reference.mono ? key === 'me' ? 'kcal/kg' : '%' : nutrientUnit(key);
+      const ticks = [min,max].filter(mark => mark != null).map(mark =>
+        `<line class="chart-marker" x1="${mark}%" x2="${mark}%" y1="0" y2="100%"/>`).join('');
+      return `<article class="metric chart-${status.toLowerCase()}" data-nutrient="${key}">
+        <div class="metric-label"><h4>${label ? t(label) : nutrientName(key)}</h4><span class="metric-status">${t('chart' + status)}</span></div>
+        <div class="metric-numbers"><div><b>${amount == null ? '—' : `${incomplete ? '≥ ' : ''}${fmt(amount / divide)}`}</b> <small>${unit}</small></div>
+          <small class="metric-reference">${t('targetShort')} ${formattedBounds(bounds,divide)}</small></div>
+        <svg class="metric-bar" aria-hidden="true" width="100%" height="9"><rect class="chart-track" width="100%" height="8" rx="4"/>
+          ${fill != null ? `<rect class="chart-fill" width="${fill}%" height="8" rx="4"/>` : ''}${ticks}</svg>
+      </article>`;
+    }).join('')}</div>
+    ${reference.species === 'chicken' ? `<details class="energy-help"><summary>${t('energyShort')} · kcal / 100 g</summary><p>${t('energyGuide')}</p></details>` : ''}
+  </section>`;
 }
 
 function alertCards(alerts) {
@@ -235,72 +292,63 @@ function portions(check) {
   </div></details>`;
 }
 
-function safetySection(check, reference) {
+function safetySection(check, reference, mode) {
   const urgent = reference.reasons.includes('healthReview');
   const flagged = check.alerts.filter(alert => alert.id === 'suspect');
   const suspect = flagged.length > 0;
   const rumen = check.alerts.some(alert => ['rumenStarch','rumenChange'].includes(alert.id));
+  const urinary = check.alerts.some(alert => alert.id === 'maleUrinary');
   const sheep = reference.species === 'sheep';
-  const priority = check.alerts.filter(alert => alert.id !== 'suspect' && (alert.level === 'hold' || !alert.feed));
-  const watches = check.alerts.filter(alert => alert.level !== 'hold' && alert.feed);
-  const key = urgent ? 'vetNow' : suspect ? 'suspectAction' : check.hold || sheep ? 'holdAction' : rumen ? 'rumenAction' : '';
-  if (!key && !watches.length) return '';
+  const checked = check.alerts.length || sheep;
+  if (!checked && !urgent) return '';
+  const held = [...new Set(check.alerts.filter(alert => alert.level === 'hold' && alert.feed).map(alert => feedName(alert.feed)))];
+  const key = urgent ? 'vetNow' : suspect ? 'suspectAction' : check.hold ? 'heldShort' : rumen ? 'rumenShort' : urinary ? 'urinaryShort' : 'healthDetails';
+  const advice = urgent ? 'sickBrief' : suspect ? 'suspectBrief' : check.hold || rumen ? 'holdBrief' : urinary ? 'urinaryBrief' : null;
+  const urgentState = urgent || suspect;
+  const affected = held.length ? `${escape(held[0])}${held.length > 1 ? ` +${held.length - 1}` : ''}` : '';
   return `<section class="safety-review" aria-label="${t('hazardsFirst')}">
-    ${key ? actionCallout(key,urgent || suspect,[...new Set(flagged.map(alert => feedName(alert.feed)))]) : ''}
-    ${sheep ? `<p class="safety-note">${t('sheepCopper')}</p>` : ''}
-    ${priority.length ? alertCards(priority) : ''}
-    ${watches.length ? `<details class="insight"><summary>${icon('info')}${t('hazardMore')} (${watches.length})</summary><div>${alertCards(watches)}</div></details>` : ''}
+    <div class="safety-summary ${urgentState ? 'urgent' : ''}">
+      ${icon(urgentState || check.hold || rumen ? 'alert' : 'info')}
+      <div><h3>${t(key)}${affected ? ` <span>· ${affected}</span>` : ''}</h3>${advice ? `<p>${t(advice)}</p>` : ''}</div>
+      ${checked ? `<button type="button" data-health="${mode}" aria-label="${t('healthDetails')}" title="${t('healthDetails')}">${check.alerts.length + Number(sheep)} ${icon('next')}</button>` : ''}
+    </div>
   </section>`;
 }
 
 function costSummary(check, reference, mode) {
-  if (check.cost == null) return `<p class="basis-note">${t('costMissing')}</p>`;
+  if (check.cost == null) return '';
   const mono = reference.mono;
   const perKg = mono ? check.cost / check.mixKg : null;
   const previous = mode === 'current' ? null : assess(draft.current,catalog,reference);
   const priorCost = previous?.cost == null ? null : mono ? previous.cost / previous.mixKg : previous.cost;
   const delta = priorCost == null ? null : (perKg ?? check.cost) - priorCost;
   return `<div class="cost-detail">
-    <p class="cost">${icon('wallet')}${t(mono ? 'batchCost' : 'actualCost')} <strong>₹${fmt(check.cost)}</strong>
-      ${mono ? `<small>₹${fmt(perKg)} ${t('costKg')}</small>` : ''}</p>
+    <p class="cost">${icon('wallet')}${t(mono ? 'mixCostShort' : 'costDayShort')} <strong>₹${fmt(perKg ?? check.cost)}</strong></p>
+    ${mono ? `<p>${t('labelMixCost')} ₹${fmt(check.cost)}</p>` : ''}
     ${delta == null ? '' : `<p>${t('costChange')} <strong>${delta < -0.005 ? '−' : delta > 0.005 ? '+' : ''}₹${fmt(Math.abs(delta))}</strong> ${mono ? t('costKg') : ''}</p>`}
   </div>`;
 }
 
 function showCheck(check, reference, mode) {
   if (check.empty) return '';
-  const review = check.hold || check.incomplete.size || reference.reasons.length || check.alerts.some(alert => !alert.feed);
-  const changes = check.low.length || check.high.length;
-  const subtitle = reference.mono ? check.incomplete.size ? 'monoMissing' : 'monoGuide'
-    : mode === 'planner' ? 'reviewMix' : check.hold ? 'checkHold' : check.incomplete.size ? 'checkMissing' :
-    reference.reasons.length ? reference.reasons[0] : check.alerts.some(alert => alert.id === 'rumenStarch') ? 'rumenActionText' : changes ? 'checkGap' : 'checkModeled';
-  const tips = [];
-  if (check.low.some(key => ['ndf','forageNdf','roughage'].includes(key))) tips.push('forageAdvice');
-  if (check.low.some(key => ['me','cp'].includes(key))) tips.push('denseAdvice');
-  if (check.low.some(key => ['ca','p'].includes(key))) tips.push('mineralAdvice');
-  if (check.high.includes('ndf')) tips.push('bulkyAdvice');
+  const reason = reference.reasons.find(key => !['healthReview','monoFormulationReview'].includes(key));
   return `<div class="result-body">
-    ${safetySection(check,reference)}
-    <div class="verdict ${review || changes ? 'caution' : 'good'}">
-      <span>${icon(review || changes ? 'alert' : 'check')}</span><div>
-        <h3>${t(reference.mono ? 'batchNutrition' : mode === 'planner' ? 'planVet' : review ? 'needsReview' : changes ? 'needsChange' : 'modeled')}</h3>
-        <p>${t(subtitle)}</p>
-      </div>
-    </div>
-    ${reference.reasons.filter(key => key !== subtitle && key !== 'healthReview').map(key => `<p class="notice warning">${icon('alert')}${t(key)}</p>`).join('')}
-    ${mode !== 'current' ? showMix(check,mode) : ''}
-    ${reference.assumptions.filter(key => key !== 'dryReference').map(key => `<div class="notice neutral">${icon('info')}${t(key)}${key === 'fatEstimate' ? ' ' + fmt(reference.milkFat) + '%' : ''}</div>`).join('')}
+    ${safetySection(check,reference,mode)}
+    ${reason ? `<p class="field-hint result-context">${t(reason)}</p>` : ''}
+    ${reference.referenceGain != null ? `<p class="field-hint result-context">${t('referenceGain')} · ${fmt(reference.referenceGain)}</p>` : ''}
+    ${nutrientChart(check,reference)}
     ${costSummary(check,reference,mode)}
-    ${reference.mono ? `<p class="basis-note">${t(reference.species === 'pig' ? 'pigBasis' : 'chickenBasis')}</p>` : ''}
-    ${nutrientTable(check, reference)}
-    ${!reference.mono && check.starch != null ? `<p class="basis-note">${t('modeledStarch')} <strong>${fmt(check.starch)}%</strong></p>` : ''}
-    ${!reference.mono && !check.hold && !reference.reasons.length && tips.length ? `<div class="next-advice"><h3>${t('whatNow')}</h3><ul>${tips.map(key => `<li>${t(key)}</li>`).join('')}</ul></div>` : ''}
-    ${portions(check)}
-    <details class="insight"><summary>${icon('info')}${t('modelSources')}</summary><div>
-      <p>${t(reference.mono ? (reference.species === 'pig' ? 'pigBasis' : 'chickenBasis') : 'basisText')}</p><p>${t('estimated')}</p>
+    ${mode === 'planner' ? showMix(check,mode) : `<details class="insight result-details"><summary>${icon('layers')}${t('feedBreakdown')}</summary><div>${showMix(check,mode)}${portions(check)}</div></details>`}
+    <details class="insight result-details"><summary>${icon('info')}${t('nutrientsAndSources')}</summary><div>
+      ${nutrientTable(check,reference)}
+      ${!reference.mono && check.starch != null ? `<p>${t('modeledStarch')} <strong>${fmt(check.starch)}%</strong></p>` : ''}
+      <p>${t(reference.mono ? (reference.species === 'pig' ? 'pigBasis' : 'chickenBasis') : 'basisText')}</p>
+      <p>${t('estimated')}</p>
+      ${reference.reasons.filter(key => key !== 'healthReview' && key !== reason).map(key => `<p>${t(key)}</p>`).join('')}
       ${reference.assumptions.map(key => `<p>${t(key)}${key === 'fatEstimate' ? ' ' + fmt(reference.milkFat) + '%' : ''}</p>`).join('')}
       <p class="reference-links">${reference.sources.map(key => sourceLink(key)).join('<br>')}</p>
     </div></details>
+    ${reference.mono || mode === 'planner' ? `<p class="field-hint review-note">${t('reviewBeforeUse')}</p>` : ''}
     <div class="actions">${action('listen',t('listen'),'secondary','speaker')}${action('save',t('save'),'secondary','bookmark')}</div>
   </div>`;
 }
@@ -310,21 +358,26 @@ function showMix(check,mode) {
   draft.current.forEach(row => { before[row.id] = (before[row.id] ?? 0) + (row.qty || 0); });
   const after = {};
   check.portions.forEach(({row}) => { after[row.id] = (after[row.id] ?? 0) + row.qty; });
-  const ids = new Set([...Object.keys(after), ...Object.keys(before)].filter(id => catalog[id]));
-  return `<div class="mix-list"><h3>${t(mode === 'planner' ? 'candidateAmounts' : 'recordedMix')}</h3>${batch() ? `<p>${t('mixedWeight')} · ${quantity(check.mixKg)} ${nutrientUnit('dm')}</p>` : ''}${[...ids].map(id => {
+  const ids = new Set([...Object.keys(after), ...(mode === 'current' ? [] : Object.keys(before))].filter(id => catalog[id]));
+  const total = Object.values(after).reduce((sum,weight) => sum + weight,0);
+  return `<div class="mix-list">${mode === 'planner' ? `<h3>${t('candidateAmounts')}</h3>` : ''}
+    <p class="field-hint">${t('mixTotal')} · ${quantity(total)} ${qtyUnit()}</p>
+    ${[...ids].map(id => {
     const amount = after[id] ?? 0;
     const change = amount - (before[id] ?? 0);
     return `<div><span><b>${escape(feedName(catalog[id]))}</b>
-       <small>${amount && !batch() ? `${t('currentDelta')} ${change > 0 ? '+' : ''}${quantity(change)} ${nutrientUnit('dm')}` : amount ? '' : t('notInMix')}</small></span>
+       <small>${amount && mode !== 'current' && !batch() ? `${t('currentDelta')} ${change > 0 ? '+' : ''}${quantity(change)} ${nutrientUnit('dm')}` : amount ? '' : t('notInMix')}</small>
+       ${amount > 0 ? `<progress class="share-bar" max="${total}" value="${amount}" aria-label="${escape(feedName(catalog[id]))} · ${t('mixProportions')}"></progress>` : ''}</span>
        <strong>${quantity(amount)} <small>${qtyUnit()}</small></strong></div>`;
   }).join('')}</div>`;
 }
 
 function customForm() {
-  return `<form id="custom-form"><div class="subheading"><h3>${t(batch() ? 'monoCompare' : 'customHeading')}</h3><p>${t(batch() ? 'monoCustomHelp' : 'customHelp')}</p></div>
-    <div class="actions">${action('custom-seed',t('useCurrent'),'secondary','layers')}${action('pick-custom',t('addFeed'),'secondary','plus')}</div>
+  return `<form id="custom-form">
+    ${draft.custom.length ? '' : `<div class="actions">${action('custom-seed',t('useCurrent'),'secondary','layers')}</div>`}
     ${rowsEditor('custom')}
-    <div class="actions"><button class="button primary" type="submit">${t('checkRation')}${icon('next')}</button></div>
+    <div class="form-actions feed-actions">${action('pick-custom',t('addFeed'),'secondary','plus')}<button class="button primary" type="submit" ${draft.custom.length ? '' : 'disabled'}>${t('checkRation')}${icon('next')}</button></div>
+    ${batch() && draft.custom.length ? `<p class="mix-total" data-total="custom">${mixTotal('custom')}</p>` : ''}
   </form>`;
 }
 
@@ -349,9 +402,10 @@ function resultPage() {
   const check = resultTab === 'planner' ? resultPlan?.check
     : draft[resultTab].every(row => row.qty > 0) ? assess(draft[resultTab], catalog, reference) : null;
   return `<section class="panel result-panel">
-    <div class="result-heading"><div><p class="profile-chip">${icon(draft.profile.species)}${escape(profileLine())}</p><h2>${t('resultHeading')}</h2></div>
-    ${action('profile',t('edit'),'quiet','edit')}</div>
-    <div class="tabs" aria-label="${t('results')}">${(reference.mono ? ['current','custom'] : ['current','custom','planner']).map(key => `<button type="button" data-result="${key}" aria-pressed="${key === resultTab}">${t(key)}</button>`).join('')}</div>
+    <div class="result-heading flow-heading"><div><p class="profile-chip">${icon(draft.profile.species)}${escape(profileLine())}</p><h2>${t('resultsTitle')}</h2></div>
+    ${action('current',t('editFeed'),'quiet','edit')}</div>
+    <div class="tabs" aria-label="${t('results')}">${(reference.mono || reference.screenOnly ? ['current','custom'] : ['current','custom','planner']).map(key =>
+      `<button type="button" data-result="${key}" aria-pressed="${key === resultTab}">${t(key + 'Short')}</button>`).join('')}</div>
     ${resultTab === 'custom' ? customForm() : ''}
     ${resultTab === 'planner' ? stockForm(reference) : ''}
     ${resultTab === 'planner' && resultPlan?.excluded.length ? `<div class="notice warning">${icon('alert')}<div><strong>${t('exclude')}</strong>
@@ -363,7 +417,7 @@ function resultPage() {
 function searchable(query, group, use) {
   const terms = query.trim().toLowerCase().normalize('NFC').split(/\s+/).filter(Boolean);
   const species = use === 'library' && librarySpecies ? librarySpecies : draft.profile.species;
-  const rows = Object.values(catalog).map(feed => ({feed,alerts:feedAlerts(feed,species)}))
+  let rows = Object.values(catalog).map(feed => ({feed,alerts:feedAlerts(feed,species)}))
     .filter(({feed,alerts}) => {
       if (group !== 'all' && group !== feed.group) return false;
       if (use === 'library' && libraryFlagged && !alerts.length) return false;
@@ -371,7 +425,14 @@ function searchable(query, group, use) {
         .join(' ').toLowerCase().normalize('NFC');
       return terms.every(term => combined.includes(term));
     });
-  return rows.length ? `<div class="catalog-list">${rows.map(({feed,alerts}) => use === 'library' ? `<details class="catalog-card">
+  const quick = use === 'picker' && !terms.length && group === 'all' && !dialog.showAll;
+  if (quick) {
+    const packaged = species === 'chicken' ? draft.profile.monoStage?.startsWith('layer') ? 'layerPellet' : 'broilerPellet' : 'pigPellet';
+    const common = batch() ? [packaged,'corn','soyMeal','brokenRice','deOiledRice','bran','mustard','mineralMix','feedLimestone']
+      : ['maizeGreen','wheatStraw','riceStraw','berseem','napier','bran','mustard','cotton','corn','dairyPellet'];
+    rows = common.map(id => ({feed:catalog[id],alerts:feedAlerts(catalog[id],species)}));
+  }
+  return rows.length ? `${quick ? `<p class="picker-heading">${t('quickFeeds')}</p>` : ''}<div class="catalog-list">${rows.map(({feed,alerts}) => use === 'library' ? `<details class="catalog-card">
       <summary><span class="feed-mark ${feed.group}">${icon(feed.group === 'fresh' ? 'leaf' : 'layers')}</span><div><strong>${escape(feedName(feed))}</strong><small>${pick(GROUPS[feed.group])}</small></div>
       ${alerts.length ? `<span class="catalog-alert" aria-label="${t('antiFactors')}">${icon('alert')}</span>` : ''}</summary>
       <div class="catalog-detail">
@@ -384,7 +445,8 @@ function searchable(query, group, use) {
         ${alerts.length ? alertCards(alerts) : `<p class="basis-note">${t('noSpeciesAlerts')}</p>`}
       </div></details>` :
       `<button type="button" class="catalog-choice" data-pick="${feed.id}"><span class="feed-mark ${feed.group}">${icon(feed.group === 'fresh' ? 'leaf' : 'layers')}</span>
-        <span><strong>${escape(feedName(feed))}</strong><small>${pick(GROUPS[feed.group])}${alerts.length ? ' · ' + t('safety') : ''}</small></span>${icon('plus')}</button>`).join('')}</div>`
+        <span><strong>${escape(feedName(feed))}</strong><small>${pick(GROUPS[feed.group])}</small></span>${icon('plus')}</button>`).join('')}</div>
+        ${quick ? action('picker-all',t('browseAllFeeds'),'quiet','next') : ''}`
     : `<div class="empty-box">${t('noMatches')}</div>`;
 }
 
@@ -415,9 +477,12 @@ function savedPage() {
 }
 
 function modalContent() {
-  const title = dialog.type === 'label' ? 'labHeading' : dialog.type === 'save' ? 'save' : 'addFeed';
+  const title = {label:'labHeading',save:'save',health:'healthDetails'}[dialog.type] ?? 'addFeed';
   let body;
-  if (dialog.type === 'label') {
+  if (dialog.type === 'health') {
+    const {alerts,sheep} = dialog;
+    body = `${sheep ? `<p class="safety-note">${t('sheepCopper')}</p>` : ''}${alerts.length ? alertCards(alerts) : ''}`;
+  } else if (dialog.type === 'label') {
     const keys = [['dm','labelDm',100],['cp','labelCp',100],['me','labelMe',30],['ndf','labelNdf',100],['ca','labelCa',1000],['p','labelP',1000]];
     body = `<p>${t('labHint')}</p><form id="lab-form"><div class="form-grid">
       <label class="field">${t('feedName')}<input type="text" name="name" maxlength="70" required></label>
@@ -448,7 +513,6 @@ function render(scroll = false) {
   document.title = t('brand');
   app.innerHTML = `${header()}<main class="layout" id="main">
     ${view === 'ration' && step === 'profile' ? hero() : ''}
-    ${view === 'ration' ? stages() : ''}
     <div id="notice" aria-live="polite">${message || !localAvailable ? `<p class="notice neutral">${icon('info')}${t(message || 'localStorageError')}</p>` : ''}</div>
     ${view === 'library' ? libraryPage() : view === 'saved' ? savedPage() : step === 'profile' ? profileForm() : step === 'current' ? currentForm() : resultPage()}
   </main><footer class="layout"><span>${t('brand')} · ${t('dataVersion')} ${DATA_VERSION}</span>
@@ -533,6 +597,11 @@ function act(key) {
   switch (key) {
     case 'example': return seedExample();
     case 'profile': return goRation('profile');
+    case 'current': return goRation('current');
+    case 'picker-all':
+      dialog.showAll = true;
+      document.querySelector('#picker-results').innerHTML = searchable(dialog.query,dialog.group,'picker');
+      return document.querySelector('[data-pick]')?.focus();
     case 'listen': return speak();
     case 'close': return closeModal();
     case 'save':
@@ -567,19 +636,41 @@ app.addEventListener('click', event => {
   if (!button) return;
   const data = button.dataset;
   if (data.view) { view = data.view; message = ''; return render(true); }
-  if (data.step) return goRation(data.step);
   if (data.action) return act(data.action);
   if (data.species) {
     if (draft.profile.species === data.species) return;
     speciesDrafts[draft.profile.species] = draft;
     draft = speciesDrafts[data.species] ?? blankDraft();
     draft.profile.species = data.species;
+    if (data.species === 'pig' && !speciesDrafts.pig) draft.profile.sex = 'group';
     resultPlan = null;
     persist();
     render();
     return document.querySelector(`[data-species="${data.species}"]`)?.focus();
   }
-  if (data.result) { resultTab = data.result; message = ''; return render(); }
+  if (data.birdUse) {
+    const profile = draft.profile;
+    if (!profile.monoStage?.startsWith(data.birdUse)) profile.monoStage = '';
+    profile.birdUse = data.birdUse;
+    persist();
+    render();
+    return document.querySelector(`[data-bird-use="${data.birdUse}"]`)?.focus();
+  }
+  if (data.result) {
+    resultTab = data.result;
+    message = '';
+    render();
+    return document.querySelector(`[data-result="${resultTab}"]`)?.focus();
+  }
+  if (data.health) {
+    const reference = targets(draft.profile);
+    const check = data.health === 'planner' ? resultPlan?.check : assess(draft[data.health],catalog,reference);
+    if (!check) return;
+    resumeFocus = `[data-health="${data.health}"]`;
+    dialog = {type:'health',sheep:reference.species === 'sheep',alerts:[...check.alerts].sort((a,b) =>
+      Number(b.id === 'suspect') - Number(a.id === 'suspect') || Number(b.level === 'hold') - Number(a.level === 'hold'))};
+    return render();
+  }
   if (data.pick) return addRow(data.pick, dialog.destination);
   if (data.remove) {
     const [key, i] = data.remove.split(':');
@@ -624,7 +715,11 @@ app.addEventListener('input', event => {
   }
   if (el.dataset.row) {
     const [key, i, field] = el.dataset.row.split(':');
-    draft[key][i][field] = number(el.value);
+    const row = draft[key][i];
+    const value = number(el.value);
+    row[field] = value != null && field === 'qty' && row.unit === 'g' ? value / 1000 : value;
+    const total = app.querySelector(`[data-total="${key}"]`);
+    if (total) total.textContent = mixTotal(key);
     if (key !== 'current') document.querySelector('#analysis-result')?.replaceChildren();
     if (key === 'stock') resultPlan = null;
     persist();
@@ -646,10 +741,23 @@ app.addEventListener('change', event => {
     return;
   }
   if (el.dataset.profile && el.tagName === 'SELECT') {
-    draft.profile[el.dataset.profile] = el.value;
+    const field = el.dataset.profile;
+    const profile = draft.profile;
+    profile[field] = el.value;
+    if (field === 'sex') {
+      if (profile.species === 'pig') {
+        const male = ['male','castrated'].includes(el.value);
+        if ((male && Object.hasOwn(PIG_SOW_STAGES,profile.monoStage)) || (!male && profile.monoStage === 'pigAdultMale')) {
+          profile.monoStage = '';
+        }
+      }
+      if ((profile.maleStage === 'breeding' && el.value !== 'male') || (profile.maleStage === 'working' && el.value !== 'castrated')) {
+        profile.maleStage = 'maintenance';
+      }
+    }
     resultPlan = null;
     persist();
-    if (['stage','monoStage'].includes(el.dataset.profile)) {
+    if (['stage','monoStage','sex','maleStage'].includes(field)) {
       render();
       document.querySelector(`[data-profile="${el.dataset.profile}"]`)?.focus();
     }
@@ -720,6 +828,11 @@ app.addEventListener('submit', event => {
     }
   }
 });
+
+app.addEventListener('invalid', event => {
+  const details = event.target.closest('details:not([open])');
+  if (details) details.open = true;
+},true);
 
 app.addEventListener('cancel', event => {
   if (event.target.id === 'app-modal') {

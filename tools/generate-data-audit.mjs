@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
-import {ALERTS, DATA_VERSION, DRY_MAINTENANCE, FEEDS, GROUPS, MAINTENANCE, MILK, POLICY, PREGNANCY,
+import {ALERTS, DATA_VERSION, DRY_MAINTENANCE, FEEDS, GROUPS, GROWING_RAM, LB_KG, MAINTENANCE, MALE_BOVINE,
+  MALE_GOAT_ENERGY, MATURE_RAM, MILK, POLICY, PREGNANCY,
   SMALL_RUMINANTS, SOURCES, SPECIES} from '../web/data.mjs';
 import {speciesAlert} from '../web/health.mjs';
 import {HEALTH_STRINGS} from '../web/health-strings.mjs';
@@ -103,6 +104,33 @@ ${table(['Species','Table stage','Weight kg','DM kg/day','ME Mcal/day','CP g/day
 
 ${source('sheepIcar')} · ${source('kearl')} · ${source('smallTables')} · ${source('copper')}
 
+## Male and castrated male profiles
+
+The app shows a reference only for the values covered below. Remaining nutrient rows show the estimated supply from the entered feeds. Male ruminant modes keep the feed alerts, custom comparison and cost calculation. They require professional review before a ration change and have no automatic ration formulation. Older saved bovine and small-ruminant profiles without a sex setting continue to use their original female reference.
+
+### Male goats
+
+The ISVMA table, adapted from NRC (2007), distinguishes intact males and wethers (castrated males) by animal type and stage. Body weight is in kg and the energy estimate is **coefficient × body weight^0.75** in kcal/day. For a growing, weaned goat, add **${MALE_GOAT_ENERGY.growthPerGram} × daily gain in grams** and divide the result by 1,000 for Mcal for the day. The growth coefficient is the same for the selected groups.
+
+${table(['Type','Stage','Intact male','Castrated male'], ['meat','dairy'].flatMap(type =>
+  Object.entries(MALE_GOAT_ENERGY[type]).map(([stage,values]) => [type,stage,values.male,values.castrated])))}
+
+The app limits this energy estimate to ${MALE_GOAT_ENERGY.weightRanges.maintenance.join('–')} kg for weight maintenance, and ${MALE_GOAT_ENERGY.weightRanges.growing.join('–')} kg with entered gain between 1 and ${MALE_GOAT_ENERGY.maxGain} g/day for growth. These ranges are app guardrails. Breed, body condition, activity and environment influence requirements. The selected source does not provide the app with matching targets for total crude protein, calcium, phosphorus or intake. The app includes a urinary obstruction warning in both intact and castrated male goat and sheep profiles. ${source('buckEnergy')} · ${source('urinaryStones')}
+
+### Male cattle and buffaloes
+
+The app interpolates the ICAR tables within their weight brackets. The breeding bull rows cover intact males. The two work rates are for working bullocks and are available when castrated male is selected. The published 800 kg breeding row is omitted because its DM figure is inconsistent with the weight series. The light-work and heavy-work references are for 4 and 8 hours respectively. Actual energy needs vary with the amount and intensity of work. ${source('icar')} · ${source('workBuffalo')}
+
+${table(['Use','Weight kg','DM kg/day','ME Mcal/day','CP g/day'], Object.entries(MALE_BOVINE).flatMap(([key,rows]) => rows.map(row => [key,...row])))}
+
+### Rams
+
+The app interpolates within separate growth, maintenance and pre-breeding tables. Growth uses Kearl's weight-matched expected gains from the ICARDA manual. Maintenance and pre-breeding use NMSU Extension Table 3. Multiply pounds by ${LB_KG} for kg and by ${LB_KG * 1000} for grams. The mature-ram table reports TDN, so its energy is left blank in the ME comparison. Castrated sheep use the composition and safety screen. ${source('growingRam')} · ${source('matureRam')}
+
+${table(['Weight kg','Reference gain g/day','DM kg/day','ME Mcal/day','CP g/day','Ca g/day','P g/day'],GROWING_RAM)}
+
+${table(['Use','Weight lb','DM lb/day','CP lb/day','Ca g/day','P g/day'], Object.entries(MATURE_RAM).flatMap(([key,rows]) => rows.map(row => [key,...row])))}
+
 ## Chicken and pig batch references
 
 These comparisons use concentrations in one batch. Select the actual phase or the individual pig's current weight. The app compares the submitted mix, shows gaps when it has sufficient numbers, and supports a second custom mix and cost per kg. When an ingredient value is missing, the nutrient concentration stays blank. If all dry weights are known the app shows the fraction of batch dry matter for which a value is available. Total, available and STTD phosphorus have separate fields. Use a veterinarian or animal nutritionist to evaluate the whole diet, digestible nutrient supply and premix before feeding.
@@ -110,6 +138,8 @@ These comparisons use concentrations in one batch. Select the actual phase or th
 ### Chickens
 
 Commercial broiler and layer feeding phases, from BIS IS 1374:2024 tables 1 and 2. ME is kcal/kg DM. All other entries are % DM apart from moisture, which is % as mixed. The available P method is described in Annex F. The app screens selected parameters of these tables. The full BIS standard includes additional requirements and test methods.
+
+The main chart divides the poultry energy concentrations by 10 to show kcal per 100 g of dry feed. For example 3,000 kcal/kg is 300 kcal/100 g. The full table keeps kcal/kg DM. This measures the energy concentration of feed rather than the amount consumed by a bird in a day. Broiler sex selection uses the same commercial feed reference for the chosen stage.
 
 ${table(['Phase','ME min','CP min','CF max','Ca min','Total P min','Available P min','Lys min','Met min','Met + Cys min','Thr min','Moisture max'],
   stages(Object.entries(CHICKEN_STAGES),['me','cp','cf','ca','p','availableP','lys','meth','saa','thr','moisture']))}
@@ -119,6 +149,8 @@ ${source('bisChicken')} · [BIS Table 1](https://www.services.bis.gov.in/tmp/FAD
 ### Pigs
 
 NRC (2012) tables reproduced by Merck, on a 90% DM basis. The app multiplies its DM-based concentration by 0.90 for comparison. ME is kcal/kg of that reference feed. Other columns are percentages at 90% DM. CP is an approximate value linked to the reference corn–soy formula and is shown for context. The original model assumes expected intake and uses different parity, gestation and litter assumptions. The multiparous gestation comparison uses the parity-3 column. At a boundary the app uses the higher weight band. The last band includes 135 kg.
+
+The growing-pig reference is for a mixed-sex group and is shown as a guide for individual females, intact males and castrated males. Adult male pigs have a composition and feed-alert screen.
 
 ${table(['Weight (kg) or reproductive stage','ME','Ca','Total P','STTD P','Lys','Met','Met + Cys','Thr','Approx. CP'],
   stages([...PIG_BANDS.map(([low,high,value]) => [`${low}–${high} kg`,value]),...Object.entries(PIG_SOW_STAGES)],

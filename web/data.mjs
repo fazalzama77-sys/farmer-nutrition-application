@@ -1,7 +1,7 @@
 import {HEALTH_ALERTS, HEALTH_SOURCES} from './health.mjs';
 import {BASE_EXTRAS, INDIA_FEEDS} from './india-feeds.mjs';
 
-export const DATA_VERSION = '1.2.0';
+export const DATA_VERSION = '1.3.0';
 
 export const SOURCES = {
   ...HEALTH_SOURCES,
@@ -211,6 +211,42 @@ export const SMALL_RUMINANTS = {
     later:[[20,.90,2.31,103,3.9,3.7],[30,1.20,3.42,148,3.9,3.7],[40,1.48,3.90,174,4,3.8],[50,1.70,4.20,191,4.1,3.9]],
   },
 };
+
+// NRC (2007) coefficients reproduced by the ISVMA. ME in kcal per kg BW^0.75 per day
+// and kcal per gram of daily gain. Wethers share the source's female/wether coefficient.
+export const MALE_GOAT_ENERGY = {
+  meat:{maintenance:{male:116,castrated:101},growing:{male:126,castrated:108}},
+  dairy:{maintenance:{male:138,castrated:120},growing:{male:149,castrated:128}},
+  growthPerGram:5.52,
+  weightRanges:{maintenance:[15,110],growing:[10,75]},
+  maxGain:500,
+};
+
+// ICAR 2013 tables 17–19. Weight kg, DM kg/day, ME Mcal/day and CP g/day.
+export const MALE_BOVINE = {
+  breeding:[[350,6.5,12.5,394],[400,7.6,13.8,436],[450,8.6,15.1,476],[500,9.7,16.3,515],
+    [550,10.8,17.5,553],[600,11.9,18.7,591],[650,13,19.9,627],[700,14,21,663],[750,15.1,22.1,698]],
+  light:[[300,6.5,13.3,380],[350,7.6,15,427],[400,8.6,16.6,472],[450,9.7,18.1,515],[500,10.8,19.6,558],
+    [550,11.9,21,599],[600,13,22.5,640],[650,14,23.8,679],[700,15.1,25.2,718]],
+  heavy:[[300,6.5,17.8,415],[350,7.6,20,466],[400,8.6,22.1,515],[450,9.7,24.1,562],[500,10.8,26.1,609],
+    [550,11.9,28,654],[600,13,29.9,698],[650,14,31.8,741],[700,15.1,33.6,783]],
+};
+
+// Kearl 1982, reproduced in table 2b of the ICARDA sheep fattening guide.
+// Weight kg, gain g/day, DM kg/day, ME Mcal/day, total protein, Ca and P g/day.
+export const GROWING_RAM = [
+  [30,120,1.15,2.59,113,5.9,3.2],[40,110,1.43,3.07,137,6.3,3.5],[50,100,1.69,3.48,159,6.8,3.8],
+  [60,100,1.94,3.99,181,7.2,4],[70,80,2.18,4.08,194,7.5,4.3],[80,80,2.41,4.51,212,7.9,4.4],
+  [90,80,2.63,4.92,231,8.3,4.7],
+];
+
+// New Mexico State University circular 685, table 3 (NRC 2007).
+// Weight lb, DM lb/day, CP lb/day, Ca and P g/day. ME is not reported.
+export const MATURE_RAM = {
+  maintenance:[[225,3.98,.28,3.3,3.1],[281,4.70,.33,3.8,3.7],[337,5.40,.37,4.3,4.3]],
+  breeding:[[225,4.39,.33,3.6,3.4],[281,5.18,.39,4.2,4.1],[337,5.94,.45,4.7,4.7]],
+};
+export const LB_KG = 0.45359237;
 
 export const SPECIES = {
   buffalo:{weight:[200,800], dryMax:600, exampleWeight:400},
