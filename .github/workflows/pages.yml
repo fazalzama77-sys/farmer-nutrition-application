@@ -1,0 +1,43 @@
+name: Publish Pashu Aahar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the nutrition model and audit
+        run: |
+          node --test tools/nutrition.test.mjs
+          node tools/generate-data-audit.mjs
+          git diff --exit-code -- DATA.md
+      - name: Upload static website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy website
+        id: deploy
+        uses: actions/deploy-pages@v4
