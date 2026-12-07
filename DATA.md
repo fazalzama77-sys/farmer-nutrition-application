@@ -4,7 +4,7 @@ App data version **1.2.0**. Source access date **7 December 2026**. This file is
 
 ## Ingredient composition
 
-The library has **171 entries**, of which **155** have a dry-matter reference. The entries include distinct processed forms and moisture grades, plus products that require their own label. Indian feed categories and names were checked against the national referral system and NDDB. Published averages may include samples from outside India. Use the indicated plant part, processing method and grade when matching a batch. [ICAR–NIANP National Livestock Feed Resources Referral System](https://nianp.res.in/feed-resource/detail.php) · [NDDB, Nutritive Value of Commonly Available Feeds and Fodders in India](https://www.nddb.coop/sites/default/files/pdfs/Animal-Nutrition-booklet.pdf)
+The library has **182 entries**, of which **161** have a dry-matter reference. The entries include distinct processed forms and moisture grades, plus products that require their own label. Indian feed categories and names were checked against the national referral system and NDDB. Published averages may include samples from outside India. Use the indicated plant part, processing method and grade when matching a batch. [ICAR–NIANP National Livestock Feed Resources Referral System](https://nianp.res.in/feed-resource/detail.php) · [NDDB, Nutritive Value of Commonly Available Feeds and Fodders in India](https://www.nddb.coop/sites/default/files/pdfs/Animal-Nutrition-booklet.pdf)
 
 DM is % of as-fed weight. CP and NDF are percentages of DM. Ruminant ME is MJ/kg DM. Ca and total P are g/kg DM. Selected Feedipedia averages are from the named form in each linked source. Feedipedia is maintained by INRAE, CIRAD, AFZ and FAO. Some values are estimates in the original source. A dash indicates missing data. The local label or lab entry can supply batch values and keeps the relevant alerts. [Feedipedia attribution and usage](https://www.feedipedia.org/content/copyright)
 
@@ -166,6 +166,14 @@ DM is % of as-fed weight. CP and NDF are percentages of DM. Ruminant ME is MJ/kg
 | ureaRice | Urea-treated rice straw (supervised preparation) | यूरिया उपचारित धान पराली (देखरेख में) | Dry fodder | 94 | 7.9 | 7.2 | 68.6 | 3.2 | 1.5 | npn | Rice straw, urea-treated · [Feedipedia 557](https://www.feedipedia.org/node/557) |
 | khesariSeed | Khesari seed (specialist review) | खेसारी दाना (विशेषज्ञ से जाँच) | Oilcakes and meals | 90.9 | 30 | 13.8 | 20.1 | 0.8 | 2.9 | odap | Grass pea (Lathyrus sativus), seeds · [Feedipedia 285](https://www.feedipedia.org/node/285) |
 | karanjaCake | Karanja cake (unverified detoxification) | करंज की खली (बिना सत्यापन) | Oilcakes and meals | 86.6 | 26.6 | — | 30.4 | 7 | 6.2 | karanja | Karanja oil cake, expeller · [Feedipedia 636](https://www.feedipedia.org/node/636) |
+| lucerneFresh | Fresh lucerne | हरा रिजका | Green fodder | 19.9 | 20.6 | 9.4 | 39.3 | 19.4 | 2.5 | bloat | Alfalfa, aerial part, fresh · [Feedipedia 11745](https://www.feedipedia.org/node/11745) |
+| lucerneSilage | Lucerne silage | रिजका साइलेज | Green fodder | 30.8 | 19.1 | 8.9 | 44.6 | 15 | 3 | silageQuality | Alfalfa, silage · [Feedipedia 11746](https://www.feedipedia.org/node/11746) |
+| mothBean | Moth bean seed | मोठ का दाना | Oilcakes and meals | 92.3 | 25.4 | 12.8 | 13.1 | 2.8 | 3.2 | legume | Moth bean (Vigna aconitifolia), seeds · [Feedipedia 237](https://www.feedipedia.org/node/237) |
+| mothFresh | Fresh moth bean forage | हरा मोठ चारा | Green fodder | — | 13.2 | 9.5 | 42.2 | 25.8 | 3 | variable | Moth bean (Vigna aconitifolia), aerial part, fresh · [Feedipedia 237](https://www.feedipedia.org/node/237) |
+| mothHay | Moth bean hay | मोठ की सूखी घास | Dry fodder | 86.2 | 13.1 | 8.8 | 50.5 | 19.6 | 1.2 | — | Moth bean (Vigna aconitifolia), hay · [Feedipedia 237](https://www.feedipedia.org/node/237) |
+| mothHaulms | Moth bean haulms | मोठ का सूखा चारा | Dry fodder | — | 12.5 | 9.5 | 41.8 | 20.4 | 2.8 | variable | Moth bean (Vigna aconitifolia), haulm · [Feedipedia 237](https://www.feedipedia.org/node/237) |
+| doobGrass | Fresh doob grass | हरी दूब घास | Green fodder | 31.3 | 9.8 | 8.1 | 66.7 | 4.5 | 2.2 | variable | Bermuda grass (Cynodon dactylon), aerial part, fresh · [Feedipedia 471](https://www.feedipedia.org/node/471) |
+| doobHay | Doob grass hay | सूखी दूब घास | Dry fodder | 91.5 | 10.2 | 7.4 | 73.7 | 4.2 | 1.9 | — | Bermuda grass (Cynodon dactylon), hay · [Feedipedia 471](https://www.feedipedia.org/node/471) |
 | cornDdgs | Maize DDGS | मक्का डीडीजीएस | Crop and mill by-products | 89 | 29.5 | 14.2 | 34.2 | 1.6 | 7.9 | distillers, cerealMold | Maize distillers dried grains and solubles · [Feedipedia 12282](https://www.feedipedia.org/node/12282) |
 | cornDdgsLowFat | Low-fat maize DDGS (under 6% fat) | कम तेल वाला मक्का डीडीजीएस | Crop and mill by-products | 88.3 | 27.9 | 12.4 | 39.8 | 2.4 | 9.6 | distillers, cerealMold | Maize distillers dried grains and solubles, fat < 6 % · [Feedipedia 12851](https://www.feedipedia.org/node/12851) |
 | cornWdgs | Wet maize distillers’ grains | गीला मक्का डिस्टिलरी आहार | Crop and mill by-products | 35.2 | 31.8 | 14.4 | 39 | 0.6 | 8.2 | distillers, wetStorage | Maize distillers wet grains and solubles · [Feedipedia 12283](https://www.feedipedia.org/node/12283) |
@@ -181,6 +189,9 @@ DM is % of as-fed weight. CP and NDF are percentages of DM. Ruminant ME is MJ/kg
 | ureaBlock | Urea–molasses lick block | यूरिया-शीरा चाट ब्लॉक | Packaged feed and supplements | — | — | — | — | — | — | npn, labelOnly | Product or batch values required · [Merck Veterinary Manual, Nonprotein Nitrogen Toxicosis](https://www.merckvetmanual.com/toxicology/nonprotein-nitrogen-toxicosis/nonprotein-nitrogen-toxicosis-in-animals) |
 | riceDdgs | Rice DDGS | चावल डीडीजीएस | Crop and mill by-products | — | — | — | — | — | — | distillers, variable | Product or batch values required · [Feedipedia 16848](https://www.feedipedia.org/node/16848) |
 | kitchenWaste | Kitchen or catering leftovers | रसोई या कैटरिंग का बचा खाना | Crop and mill by-products | — | — | — | — | — | — | kitchenWaste | Product or batch values required · [ICAR–IVRI, African Swine Fever prevention](https://ivri.nic.in/Extension/Download/IVRI-FFL-7-2023.pdf) |
+| hybridNapier | Hybrid Napier (local cultivar) | हाइब्रिड नेपियर (स्थानीय किस्म) | Green fodder | — | — | — | — | — | — | oxalate, variable | Product or batch values required · [Feedipedia 395](https://www.feedipedia.org/node/395) |
+| horseGram | Horse gram (whole seed) | कुल्थी का दाना | Oilcakes and meals | — | — | — | — | — | — | legume, variable | Product or batch values required · [Feedipedia 628](https://www.feedipedia.org/node/628) |
+| horseGramHaulms | Horse gram haulms | कुल्थी का सूखा चारा | Dry fodder | — | — | — | — | — | — | variable | Product or batch values required · [Feedipedia 628](https://www.feedipedia.org/node/628) |
 
 The generic soybean average is an explicitly flagged proxy for unidentified whole soybeans. Its chicken and pig energy values are withheld because processing is unknown. The pressed mustard row uses the published DM, CP, Ca and P values and leaves ME and NDF unavailable. Packaged products, supplements and unspecified residues require their own specification wherever a field is blank.
 
@@ -348,6 +359,14 @@ Total lysine, methionine, methionine plus cystine, and threonine are calculated 
 | ureaRice | 34.2 | — | — | — | — | — | — | — | — | No |
 | khesariSeed | 6.4 | 49.2 | — | — | — | 1.92 | 0.24 | 0.66 | 1.08 | No |
 | karanjaCake | 5.6 | — | — | — | — | 1.197 | 0.3192 | 1.2768 | 0.9044 | No |
+| lucerneFresh | 26.7 | 0.3 | — | — | — | 1.133 | 0.3296 | 0.5974 | 0.8652 | No |
+| lucerneSilage | 29.5 | — | — | — | — | 0.6494 | 0.1337 | — | 0.4584 | No |
+| mothBean | 5.2 | 47.9 | 3274.37859 | 3274.37859 | 3680.68834 | 1.524 | 0.4064 | 0.508 | 0.9906 | No |
+| mothFresh | 22.7 | — | — | — | — | — | — | — | — | No |
+| mothHay | 29.3 | — | — | — | — | — | — | — | — | No |
+| mothHaulms | 22.3 | — | — | — | — | — | — | — | — | No |
+| doobGrass | 31.3 | — | — | — | — | — | — | — | — | No |
+| doobHay | 29.5 | — | — | — | — | — | — | — | — | No |
 | cornDdgs | 7.9 | 9.3 | 2939.77055 | 3011.47228 | 3656.78776 | 0.885 | 0.59 | 1.18 | 1.0915 | No |
 | cornDdgsLowFat | 8.3 | 12.3 | 2413.95793 | 2461.75908 | 3154.87572 | 0.7254 | 0.5022 | 1.0323 | 1.0044 | No |
 | cornWdgs | 8.2 | 4.9 | 3035.37285 | 3107.07457 | 3441.6826 | 0.954 | 0.5724 | 1.1766 | 1.0494 | No |
@@ -363,6 +382,9 @@ Total lysine, methionine, methionine plus cystine, and threonine are calculated 
 | ureaBlock | — | — | — | — | — | — | — | — | — | No |
 | riceDdgs | — | — | — | — | — | — | — | — | — | No |
 | kitchenWaste | — | — | — | — | — | — | — | — | — | No |
+| hybridNapier | — | — | — | — | — | — | — | — | — | No |
+| horseGram | — | — | — | — | — | — | — | — | — | No |
+| horseGramHaulms | — | — | — | — | — | — | — | — | — | No |
 
 ¹ Conditional entries also require complete inputs, verified identity and normal reported condition. Species-specific holds exclude entries from the automatic model.
 
@@ -620,7 +642,7 @@ Alerts flag hazards associated with feed forms, batch condition or rumen managem
 | trypsin | Trypsin inhibitors and processing | hold | Whole soybeans and processed soybean meal are different feeds. Confirm the processing and ask an adviser before using an unknown batch. | [Feedipedia, Soybean seeds](https://www.feedipedia.org/node/42) |
 | aflatoxin | Aflatoxin risk | hold | Groundnut cake can carry aflatoxin into the dairy supply through milk. Use a batch with a verified result and seek advice on suspect feed. | [Merck Veterinary Manual, Aflatoxicosis](https://www.merckvetmanual.com/toxicology/mycotoxicoses/aflatoxicosis-in-animals) |
 | mimosine | Mimosine and its breakdown products | hold | Subabul can contain mimosine. Ask a feed adviser to check how the leaves will be used, especially with an unfamiliar batch or animals new to this fodder. | [Feedipedia 282](https://www.feedipedia.org/node/282) |
-| bloat | Bloat risk | watch | A sudden increase in lush berseem can cause bloat. Introduce changes gradually and keep a mix of fodders. | [Merck Veterinary Manual, Bloat in Ruminants](https://www.merckvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/bloat-in-ruminants) · [NDDB, Nutritive Value of Commonly Available Feeds and Fodders in India](https://www.nddb.coop/sites/default/files/pdfs/Animal-Nutrition-booklet.pdf) |
+| bloat | Bloat risk | watch | Lush legume forage can cause bloat, especially when animals are newly exposed. Introduce it gradually as part of a mixed ration. If an animal has a swollen left side or trouble breathing, call a veterinarian immediately. | [Merck Veterinary Manual, Bloat in Ruminants](https://www.merckvetmanual.com/digestive-system/diseases-of-the-ruminant-forestomach/bloat-in-ruminants) · [NDDB, Nutritive Value of Commonly Available Feeds and Fodders in India](https://www.nddb.coop/sites/default/files/pdfs/Animal-Nutrition-booklet.pdf) |
 | starch | Fast-fermenting starch | watch | Large or sudden grain increases can upset the rumen. Keep enough long fodder and change the ration gradually. | [Merck Veterinary Manual, Nutrition and Disease in Dairy Cattle](https://www.merckvetmanual.com/management-and-nutrition/nutrition-dairy-cattle/nutrition-and-disease-in-dairy-cattle) |
 | sugar | High sugar | hold | Molasses is high in rapidly fermented sugar. Have the amount checked with the whole ration. | [Merck Veterinary Manual, Nutrition and Disease in Dairy Cattle](https://www.merckvetmanual.com/management-and-nutrition/nutrition-dairy-cattle/nutrition-and-disease-in-dairy-cattle) · [Feedipedia 561](https://www.feedipedia.org/node/561) |
 | unknown | Feed identity or composition needs review | hold | Confirm the exact product and check the label, lab report or advice for its use. | Application rule |

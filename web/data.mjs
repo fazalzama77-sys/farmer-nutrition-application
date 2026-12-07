@@ -86,7 +86,7 @@ export const ALERTS = {
   },
   bloat: {
     name: ['Bloat risk', 'अफारा का खतरा'],
-    text: ['A sudden increase in lush berseem can cause bloat. Introduce changes gradually and keep a mix of fodders.', 'रसीली बरसीम अचानक बढ़ाने से अफारा हो सकता है। बदलाव धीरे करें और अलग-अलग तरह का चारा दें।'],
+    text: ['Lush legume forage can cause bloat, especially when animals are newly exposed. Introduce it gradually as part of a mixed ration. If an animal has a swollen left side or trouble breathing, call a veterinarian immediately.', 'रसीली दलहनी घास से अफारा हो सकता है, खासकर पहली बार खाने पर। इसे मिले-जुले आहार में धीरे-धीरे शुरू करें। पशु का बायाँ पेट फूले या साँस लेने में दिक्कत हो तो तुरंत पशु चिकित्सक को फ़ोन करें।'],
     level: 'watch', sources: ['bloat', 'nddb'],
   },
   starch: {
@@ -120,7 +120,7 @@ const feed = (id, en, hi, group, values, source, form, alerts = [], aliases = ''
 const BASE_FEEDS = [
   feed('maizeGreen','Green maize','हरा मक्का','fresh',[23.3,7.9,9.6,63.2,3.6,2.1],358,'Maize, aerial part, fresh',[],'makka makai'),
   feed('berseem','Fresh berseem','हरी बरसीम','fresh',[12.5,19.9,9.6,44.8,19.3,2.7],248,'Berseem, aerial part, fresh',['bloat'],'barseem Egyptian clover'),
-  feed('napier','Fresh Napier grass','हरा नेपियर घास','fresh',[17.9,9.7,8.2,71.5,3.6,2.9],395,'Elephant grass, aerial part, fresh',['oxalate'],'elephant grass hybrid'),
+  feed('napier','Fresh Napier grass','हरा नेपियर घास','fresh',[17.9,9.7,8.2,71.5,3.6,2.9],395,'Elephant grass, aerial part, fresh',['oxalate'],'elephant grass'),
   feed('sorghum','Green jowar','हरी ज्वार','fresh',[28.1,8.2,8.8,57.9,4.1,2],379,'Sorghum, aerial part, fresh',['cyanide'],'sorghum chara'),
   feed('subabul','Fresh subabul','हरा सुबबूल','fresh',[29.9,23.3,11,40.9,10.7,2.1],11650,'Leucaena leucocephala, aerial part, fresh',['mimosine'],'leucaena lopping tree leaves'),
   feed('silage','Maize silage (30–35% DM)','मक्का साइलेज (30–35% सूखा पदार्थ)','fresh',[32.5,6.9,10.8,44.3,1.9,1.7],12871,'Maize silage, 30–35% dry matter',[],'silaj makka'),
@@ -161,6 +161,9 @@ export const FEEDS = [
   product('ureaBlock','Urea–molasses lick block','यूरिया-शीरा चाट ब्लॉक',['npn','labelOnly'],'ureaRisk','UMMB lick'),
   product('riceDdgs','Rice DDGS','चावल डीडीजीएस',['distillers','variable'],16848,'rice ethanol distillery','byproduct'),
   product('kitchenWaste','Kitchen or catering leftovers','रसोई या कैटरिंग का बचा खाना',['kitchenWaste'],'asf','swill food waste scraps jhootha','byproduct'),
+  product('hybridNapier','Hybrid Napier (local cultivar)','हाइब्रिड नेपियर (स्थानीय किस्म)',['oxalate','variable'],395,'CO-3 CO-4 CO-5 CO(BN)5 super napier king grass bajra napier pusa giant','fresh'),
+  product('horseGram','Horse gram (whole seed)','कुल्थी का दाना',['legume','variable'],628,'kulthi gahat kollu ulavalu hurali muthera','protein'),
+  product('horseGramHaulms','Horse gram haulms','कुल्थी का सूखा चारा',['variable'],628,'kulthi gahat kollu ulavalu horse gram straw','dry'),
 ];
 
 // Weight kg, maintenance DM kg, ME Mcal, CP g. ICAR table 9, lactating adults.
