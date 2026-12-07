@@ -1,8 +1,11 @@
 import {writeFile} from 'node:fs/promises';
 import {ALERTS, DATA_VERSION, DRY_MAINTENANCE, FEEDS, GROUPS, MAINTENANCE, MILK, POLICY, PREGNANCY,
   SMALL_RUMINANTS, SOURCES, SPECIES} from '../web/data.mjs';
+import {speciesAlert} from '../web/health.mjs';
+import {HEALTH_STRINGS} from '../web/health-strings.mjs';
+import {CHICKEN_STAGES, PIG_BANDS, PIG_SOW_STAGES} from '../web/monogastric.mjs';
 
-const fmt = value => value ?? '—';
+const fmt = value => Array.isArray(value) ? value.join('–') : value ?? '—';
 const line = cells => `| ${cells.map(fmt).join(' | ')} |`;
 const table = (header, rows) => [line(header), line(header.map(() => '---')), ...rows.map(line)].join('\n');
 const source = key => typeof key === 'number' ? `[Feedipedia ${key}](https://www.feedipedia.org/node/${key})`
@@ -12,6 +15,12 @@ const m = POLICY.mineral;
 const studyExample = MAINTENANCE.find(row => row[0] === 400);
 const milkExample = MILK.buffalo.find(row => row[0] === 7);
 const stable = num => Math.round(num * 100000) / 100000;
+const kcal = num => num == null ? null : stable(num);
+const stages = (records, metrics) => records.map(([label,phase]) =>
+  [HEALTH_STRINGS[label]?.[0] ?? label,...metrics.map(key => (phase.min[key] ?? phase.max[key] ?? phase.info?.[key]))]);
+const feedCount = FEEDS.length;
+const compositionCount = FEEDS.filter(feed => feed.dm != null).length;
+const alerts = Object.entries(ALERTS);
 
 const document = `# Pashu Aahar data audit
 
@@ -19,13 +28,27 @@ App data version **${DATA_VERSION}**. Source access date **7 December 2026**. Th
 
 ## Ingredient composition
 
-DM is % of as-fed weight. CP and NDF are percentages of DM. ME is MJ/kg DM. Ca and P are g/kg DM. Feedipedia entries use the Avg column of the indicated form. Some composition entries are estimated in Feedipedia itself. The source tables describe mixed samples and do not establish the contents of an individual Indian farm batch. A dash is missing data. Custom feeds are supplied locally by the user and are absent from this static audit.
+The library has **${feedCount} entries**, of which **${compositionCount}** have a dry-matter reference. The entries include distinct processed forms and moisture grades, plus products that require their own label. Indian feed categories and names were checked against the national referral system and NDDB. Published averages may include samples from outside India. Use the indicated plant part, processing method and grade when matching a batch. ${source('nianpIndia')} · ${source('nddb')}
+
+DM is % of as-fed weight. CP and NDF are percentages of DM. Ruminant ME is MJ/kg DM. Ca and total P are g/kg DM. Selected Feedipedia averages are from the named form in each linked source. Feedipedia is maintained by INRAE, CIRAD, AFZ and FAO. Some values are estimates in the original source. A dash indicates missing data. The local label or lab entry can supply batch values and keeps the relevant alerts. [Feedipedia attribution and usage](https://www.feedipedia.org/content/copyright)
 
 ${table(['Key','Feed','Hindi','Group','DM','CP','ME','NDF','Ca','P','Alerts','Form and source'], FEEDS.map(feed =>
   [feed.id, ...feed.name, GROUPS[feed.group][0], feed.dm, feed.cp, feed.me, feed.ndf, feed.ca, feed.p,
     feed.alerts.join(', ') || '—', feed.form + (feed.source ? ` · ${source(feed.source)}` : '')]))}
 
-The generic soybean average is used as an explicitly flagged proxy for unidentified whole soybean. Mustard pressing data provide DM, CP, Ca and P. ME and NDF are left unavailable. Ingredient selection requires identifying the actual product form, including silage moisture category and the type of oilcake or soybean meal.
+The generic soybean average is an explicitly flagged proxy for unidentified whole soybeans. Its chicken and pig energy values are withheld because processing is unknown. The pressed mustard row uses the published DM, CP, Ca and P values and leaves ME and NDF unavailable. Packaged products, supplements and unspecified residues require their own specification wherever a field is blank.
+
+### Extra feed values used in mix checks
+
+Crude fibre, starch and total amino acids are % DM. Starch uses the enzymatic value where available, with polarimetry as a fallback. Broiler and adult chicken energy use the Feedipedia broiler and cockerel AMEn estimates. Cockerel estimates serve as a proxy for adult layers, and broiler estimates serve as a proxy for young layer feeds. Pig energy uses MEn for growing pigs. These energy values are proxies for their respective feed reference, with reduced applicability to weaners and breeding pigs. Energy values below are kcal/kg DM, converted from MJ/kg DM by multiplying by 1,000 and dividing by 4.184 and displayed to five decimal places here.
+
+Total lysine, methionine, methionine plus cystine, and threonine are calculated from reported amino acids per 100 g protein or per 16 g N, multiplied by the crude protein concentration and divided by 100. The 16 g N convention corresponds to 100 g crude protein using a 6.25 factor. Summed sulfur amino acids require both measured source averages. Total amino acids cannot establish standardized ileal digestible amino acid supply. Available phosphorus for chickens and STTD phosphorus for pigs require a species- and method-specific value and can be entered manually where supported by the supplier or an animal nutritionist.
+
+${table(['Feed key','CF','Starch','Broiler AMEn','Adult chicken AMEn','Growing pig MEn','Lys','Met','Met + Cys','Thr','Eligible for automatic model¹'],
+  FEEDS.map(feed => [feed.id,feed.cf,feed.starch,kcal(feed.broilerMe),kcal(feed.adultChickenMe),kcal(feed.pigMe),
+    feed.lys,feed.meth,feed.saa,feed.thr,feed.solverEligible === false ? 'No' : 'Conditional']))}
+
+¹ Conditional entries also require complete inputs, verified identity and normal reported condition. Species-specific holds exclude entries from the automatic model.
 
 ## Cow and buffalo requirements
 
@@ -80,13 +103,36 @@ ${table(['Species','Table stage','Weight kg','DM kg/day','ME Mcal/day','CP g/day
 
 ${source('sheepIcar')} · ${source('kearl')} · ${source('smallTables')} · ${source('copper')}
 
+## Chicken and pig batch references
+
+These comparisons use concentrations in one batch. Select the actual phase or the individual pig's current weight. The app compares the submitted mix, shows gaps when it has sufficient numbers, and supports a second custom mix and cost per kg. When an ingredient value is missing, the nutrient concentration stays blank. If all dry weights are known the app shows the fraction of batch dry matter for which a value is available. Total, available and STTD phosphorus have separate fields. Use a veterinarian or animal nutritionist to evaluate the whole diet, digestible nutrient supply and premix before feeding.
+
+### Chickens
+
+Commercial broiler and layer feeding phases, from BIS IS 1374:2024 tables 1 and 2. ME is kcal/kg DM. All other entries are % DM apart from moisture, which is % as mixed. The available P method is described in Annex F. The app screens selected parameters of these tables. The full BIS standard includes additional requirements and test methods.
+
+${table(['Phase','ME min','CP min','CF max','Ca min','Total P min','Available P min','Lys min','Met min','Met + Cys min','Thr min','Moisture max'],
+  stages(Object.entries(CHICKEN_STAGES),['me','cp','cf','ca','p','availableP','lys','meth','saa','thr','moisture']))}
+
+${source('bisChicken')} · [BIS Table 1](https://www.services.bis.gov.in/tmp/FAD27621770_25012024_1.pdf#page=6) · [BIS Table 2 continuation](https://www.services.bis.gov.in/tmp/FAD27621770_25012024_1.pdf#page=8) · ${source('nianpPoultry')}
+
+### Pigs
+
+NRC (2012) tables reproduced by Merck, on a 90% DM basis. The app multiplies its DM-based concentration by 0.90 for comparison. ME is kcal/kg of that reference feed. Other columns are percentages at 90% DM. CP is an approximate value linked to the reference corn–soy formula and is shown for context. The original model assumes expected intake and uses different parity, gestation and litter assumptions. The multiparous gestation comparison uses the parity-3 column. At a boundary the app uses the higher weight band. The last band includes 135 kg.
+
+${table(['Weight (kg) or reproductive stage','ME','Ca','Total P','STTD P','Lys','Met','Met + Cys','Thr','Approx. CP'],
+  stages([...PIG_BANDS.map(([low,high,value]) => [`${low}–${high} kg`,value]),...Object.entries(PIG_SOW_STAGES)],
+    ['me','ca','p','sttdP','lys','meth','saa','thr','cp']))}
+
+${source('pigNrcGrowth')} · ${source('pigNrcSow')} · [National Academies swine feeding standards and model](https://nap.nationalacademies.org/nr-swine/) · ${source('managePig')}
+
 ## What the program calculates
 
 - For each feed, multiply its as-fed kg by DM % / 100 to get kg of DM.
 - ME (Mcal) = kg DM × feed ME (MJ/kg DM) / ${POLICY.energyUnit}.
 - CP (g) = kg DM × CP % DM × 10. Ca and P (g) = kg DM × the respective g/kg DM.
 - NDF (kg) = kg DM × NDF % / 100. Divide summed NDF kg by total DM kg and multiply by 100. Forage NDF and forage share use only green or dry fodder in the numerator and total ration DM in the denominator. Particle size and physically effective fibre are outside this model.
-- Cost (₹/day) = sum of as-fed kg × user-entered ₹/kg. The app only shows a total when every used feed has a price. The example prices are illustrative.
+- Cost = sum of as-fed kg × user-entered ₹/kg. The app shows cost per animal-day for ruminants. Chicken and pig screens show cost per batch and per kg, with the difference from the saved current input when both mixes have complete prices. The example prices are illustrative.
 - An absent individual value marks the total incomplete for that nutrient. Summed absolute quantities label known contributions as lower bounds. Percentages requiring an unknown denominator stay unavailable.
 - Reference example for a 400 kg established milking buffalo producing 8 kg/day at 7% fat, reported non-pregnant. Daily raw references are **${stable(studyExample[1] + 8 * milkExample[1])} kg DM**, **${stable(studyExample[2] + 8 * milkExample[2])} Mcal ME**, **${stable(studyExample[3] + 8 * milkExample[3])} g CP**, **${stable(400 * m.milkingCa + 8 * m.milkBuffaloCa)} g Ca** and **${stable(400 * m.p + 8 * m.milkP)} g P**.
 
@@ -102,31 +148,43 @@ ${table(['Item','Implemented value or rule'], [
   ['Forage NDF and forage share', `${POLICY.minForageNdf}% and ${POLICY.minRoughage}% minimum, respectively (DM basis)`],
   ['Goat and sheep fibre screen', `${POLICY.smallRuminantFibre.minNdf}–${POLICY.smallRuminantFibre.maxNdf}% total NDF, at least ${POLICY.smallRuminantFibre.minForageNdf}% forage NDF and ${POLICY.smallRuminantFibre.minRoughage}% total forage (DM basis)`],
   ['Automatic ingredient caps, of total DM', Object.entries(POLICY.ingredientMaxShare).map(([id,value]) => id + ' ' + value * 100 + '%').join(', ')],
-  ['Automatic combined wheat/rice straw cap during lactation', `${POLICY.lactatingStrawMaxShare * 100}% of total DM`],
+  ['Automatic combined straw and stover cap during lactation', `${POLICY.lactatingStrawMaxShare * 100}% of total DM for feeds marked straw in the catalogue`],
+  ['Combined high-starch grain / bran in automatic model', `${POLICY.grainMaxShare * 100}% of total DM when published ingredient starch is at least 35% DM`],
+  ['Rumen starch review', `${POLICY.starchReview.lactating}% of total DM for lactating animals and ${POLICY.starchReview.dry}% for dry animals. The screen also uses the forage NDF floor. These are review triggers adapted from dairy guidance, not diagnostic toxicity limits or species-specific feeding standards. Unavailable starch retains an incomplete estimate, and a known contribution alone can trigger the warning. The automatic model caps the known starch contribution.`],
   ['Availability', 'Each solver amount is capped at the user-entered maximum as-fed kg/day'],
-  ['Suspended automatic suggestion', 'Reported ill or poor intake, unmeasured grazing, unknown pregnancy, later pregnancy, recent or unknown calving time for a milking bovine, or any reported pregnancy or lactation for a goat or sheep'],
-  ['Excluded from automatic suggestion', 'Custom feeds, no composition values for a required nutrient, suspect or uncertain batches, feeds with a hold alert, and unspecified availability'],
+  ['Suspended automatic suggestion', 'Any reported illness or poor intake, suspect or uncertain current batch, abrupt recent ration change, unmeasured grazing, unknown pregnancy, later pregnancy, recent or unknown calving time for a milking bovine, or reported pregnancy or lactation for a goat or sheep. Chicken and pig mixes can be compared manually.'],
+  ['Excluded from automatic suggestion', 'Custom or review-only feeds, incomplete required composition, suspect or uncertain batches, feeds with a species-specific hold, and unspecified availability'],
   ['Cheapest objective', 'Minimize supplied price × as-fed kg, with an insignificant weight tie-breaker'],
   ['Closest objective', 'Minimize the sum of absolute changes from current quantities weighted by the DM fraction, with a small quantity tie-breaker'],
   ['Returned amounts', 'Round to 0.001 kg as-fed (or user maximum if lower), recalculate and suppress failed candidates'],
   ['Post-rounding comparisons', Object.entries(POLICY.displayTolerance).map(([key,value]) => `${key} ${value}`).join(', ') + ' in reported units, with 0.002 kg DM tolerance for ingredient and straw share caps'],
 ])}
 
-The app uses a two-phase simplex solver. When the available feeds cannot satisfy its constraints, it reports that result and lets the user revise the stock. Nutrient screening and automatic suggestions use the same reference model. Clinical safety and nutrient utilization require separate expert assessment.
+The app uses a two-phase simplex solver. When the available feeds cannot satisfy its constraints, it reports that result and lets the user revise the stock. Rumen pH, microbial activity, forage particle length, cumulative exposures and clinical safety require separate assessment. ${source('dairyStarch')} · ${source('grainOverload')} · ${source('feedChange')}
 
 ## Ingredient alerts
 
-Every listed ingredient alert appears whenever that feed has a positive quantity, even in a nutritionally adequate model. A hold removes that ingredient from the automatic suggestion, and a watch appears in the results. The batch condition control adds a suspect alert when the user reports uncertainty or possible spoilage. A custom lab entry optionally matched to a built-in ingredient inherits that ingredient's alerts. Toxicant concentrations and batch-specific limits require separate verification.
+Alerts flag hazards associated with feed forms, batch condition or rumen management. The app has no measurements of the toxicant concentrations for individual feed batches. A hold excludes that feed from an automatic suggestion. Marking a current batch suspect or uncertain puts veterinary guidance first and suspends automatic suggestions. Marking illness or poor intake also moves veterinary guidance to the top. Custom entries matched to a feed form retain its alerts. Estimated nutrient supply and low prices never override a hold. Consult a veterinarian for suspected poisoning or signs of illness. Consult a veterinarian or animal nutritionist for ration formulation and feed-lab interpretation.
 
-${table(['Key','Alert','Level','What the app says','Sources'], Object.entries(ALERTS).map(([id,alert]) =>
+${table(['Key','Alert','Default priority','What the app says','Sources'], alerts.map(([id,alert]) =>
   [id,alert.name[0],alert.level,alert.text[0],alert.sources.map(key => source(key)).join(' · ') || 'Application rule']))}
+
+### Species-specific differences
+
+${table(['Species','Key','Priority','Species-specific wording or filter','Sources'],
+  ['buffalo','chicken','pig'].flatMap(species => alerts.flatMap(([id,alert]) => {
+    const applied = speciesAlert(id,alert,species);
+    if (applied === alert) return [];
+    return [[species === 'buffalo' ? 'All four ruminants' : species,id,applied?.level,applied?.text[0] ?? 'Hidden for this species',
+      applied?.sources.map(key => source(key)).join(' · ')]];
+  })))}
 
 ## Review questions
 
 1. Check the reference table lineage and applicability to the dairy breed, stage and local feeding system. Review the dry CP proxy and pregnancy cut points.
 2. Compare feed forms and composition against lab results for common local feeds, particularly moisture, oilcakes and fresh forage.
 3. Check thresholds and limits with an animal nutritionist. Assess actual intake, particle size, forage maturity, carbohydrate fractions, body condition, mineral bioavailability and trace nutrient adequacy.
-4. Compare current, custom, closest and least-cost results with independent hand calculations, including low stock, recording errors and suspect feeds.
+4. Compare current, custom, closest and least-cost results with independent hand calculations, including low stock, recording errors and suspect feeds. Compare chicken and pig concentrations on the specified basis and review phase selection, energy proxies and the phosphorus values.
 `;
 
 await writeFile(new URL('../DATA.md',import.meta.url),document);

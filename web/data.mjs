@@ -1,6 +1,10 @@
-export const DATA_VERSION = '1.1.0';
+import {HEALTH_ALERTS, HEALTH_SOURCES} from './health.mjs';
+import {BASE_EXTRAS, INDIA_FEEDS} from './india-feeds.mjs';
+
+export const DATA_VERSION = '1.2.0';
 
 export const SOURCES = {
+  ...HEALTH_SOURCES,
   icar: ['ICAR (2013), Nutrient Requirements of Cattle and Buffalo, tables 9–13 and 21, 24–25', 'https://www.scribd.com/document/971490172/ICAR-2013-Buk-Final-Copy-Cattle-Buffaloes'],
   manage: ['MANAGE, Practical Dairy Animal Nutrition (ICAR ration tables)', 'https://www.manage.gov.in/publications/eBooks/Practical%20Dairy%20Animal%20Nutrition.pdf#page=48'],
   dry: ['Agriculture Skill Council of India, Dairy Farmer Entrepreneur, table 4.5.1', 'https://scpwd.in/pdf/PH_English_Dairy%20Farmer%20Entrepreneur.pdf#page=119'],
@@ -25,6 +29,10 @@ export const GROUPS = {
   dry: ['Dry fodder', 'सूखा चारा'],
   energy: ['Grain and bran', 'अनाज और चोकर'],
   protein: ['Oilcakes and meals', 'खली और मील'],
+  browse: ['Tree leaves and pods', 'पेड़ के पत्ते और फलियाँ'],
+  roots: ['Roots and fruit', 'कंद और फल'],
+  byproduct: ['Crop and mill by-products', 'फसल और मिल के उप-उत्पाद'],
+  supplement: ['Packaged feed and supplements', 'पैक आहार और पूरक'],
   other: ['Other feeds', 'अन्य आहार'],
 };
 
@@ -40,6 +48,7 @@ export const NUTRIENTS = {
 };
 
 export const ALERTS = {
+  ...HEALTH_ALERTS,
   gossypol: {
     name: ['Free gossypol', 'मुक्त गॉसिपॉल'],
     text: ['Cottonseed cake varies by processing. Ask for a free gossypol result and have the amount checked before increasing it.', 'बिनौले की खली में गॉसिपॉल की मात्रा बनाने के तरीके पर निर्भर करती है। मात्रा बढ़ाने से पहले जाँच रिपोर्ट और विशेषज्ञ की सलाह लें।'],
@@ -97,7 +106,7 @@ export const ALERTS = {
   },
   suspect: {
     name: ['Suspect batch', 'संदिग्ध खेप'],
-    text: ['Set this batch aside and ask a veterinarian or feed adviser about testing. Specified nutrients cannot confirm that a batch is safe.', 'इस खेप को अलग रखें और जाँच के लिए पशु चिकित्सक या आहार विशेषज्ञ से पूछें। पोषक आँकड़ों से खेप की सुरक्षा तय नहीं होती।'],
+    text: ['Set this batch aside. Contact a veterinarian for advice on testing. If animals are ill or may have eaten a poisonous batch, call immediately.', 'इस खेप को अलग रखें। जाँच के लिए पशु चिकित्सक से सलाह लें। पशु बीमार हैं या ज़हरीली खेप खा सकते हैं तो तुरंत फ़ोन करें।'],
     level: 'hold', sources: ['aflatoxin', 'nitrate'],
   },
 };
@@ -108,7 +117,7 @@ const feed = (id, en, hi, group, values, source, form, alerts = [], aliases = ''
   return {id, name:[en,hi], group, dm, cp, me, ndf, ca, p, source, form, alerts, aliases};
 };
 
-export const FEEDS = [
+const BASE_FEEDS = [
   feed('maizeGreen','Green maize','हरा मक्का','fresh',[23.3,7.9,9.6,63.2,3.6,2.1],358,'Maize, aerial part, fresh',[],'makka makai'),
   feed('berseem','Fresh berseem','हरी बरसीम','fresh',[12.5,19.9,9.6,44.8,19.3,2.7],248,'Berseem, aerial part, fresh',['bloat'],'barseem Egyptian clover'),
   feed('napier','Fresh Napier grass','हरा नेपियर घास','fresh',[17.9,9.7,8.2,71.5,3.6,2.9],395,'Elephant grass, aerial part, fresh',['oxalate'],'elephant grass hybrid'),
@@ -129,6 +138,29 @@ export const FEEDS = [
   feed('soyRaw','Whole soybean (processing unknown)','साबुत सोयाबीन (प्रसंस्करण अज्ञात)','protein',[88.7,39.6,15.3,13.2,3.2,6.1],42,'Soybeans (all), proxy for an unidentified whole batch',['trypsin']),
   feed('molasses','Cane molasses','गन्ने का शीरा','other',[73,5.5,9.6,0.8,9.2,0.7],561,'Sugarcane molasses',['sugar'],'sheera'),
   feed('unknown','Feed without a label or identity','बिना लेबल या पहचान वाला आहार','other',[null,null,null,null,null,null],null,'Unidentified feed, nutrients unknown',['unknown'],'खली दाना pellet concentrate'),
+];
+
+const product = (id, en, hi, alerts, source, aliases, group = 'supplement') =>
+  ({...feed(id,en,hi,group,[null,null,null,null,null,null],source,'Product or batch values required',alerts,aliases), solverEligible:false});
+
+export const FEEDS = [
+  ...BASE_FEEDS.map(item => {
+    const extra = BASE_EXTRAS[item.id];
+    return extra ? {...item,...extra,alerts:[...item.alerts,...extra.alerts]} : item;
+  }),
+  ...INDIA_FEEDS,
+  product('dairyPellet','Compound dairy concentrate','पैक किया हुआ डेयरी दाना',['labelOnly'],'nddb','cattle pellet buffalo feed pashu aahar compounded'),
+  product('broilerPellet','Complete broiler feed','ब्रॉयलर का पूरा दाना',['labelOnly'],'bisChicken','broiler starter grower finisher pellet mash crumble'),
+  product('layerPellet','Complete layer feed','लेयर मुर्गी का पूरा दाना',['labelOnly'],'bisChicken','layer chick grower layer mash pellet'),
+  product('pigPellet','Complete pig feed','सूअर का पूरा दाना',['labelOnly'],'managePig','pig starter grower finisher sow pellet mash'),
+  product('mineralMix','Mineral-vitamin premix','खनिज-विटामिन मिश्रण',['labelOnly'],'nddb','area specific mineral premix trace mineral copper'),
+  product('feedSalt','Feed-grade salt','फीड ग्रेड नमक',['labelOnly'],'nddb','namak sodium chloride common salt'),
+  product('feedLimestone','Feed-grade limestone','फीड ग्रेड चूना पत्थर',['labelOnly'],'nianpPoultry','calcium carbonate shell grit calcite'),
+  product('dicalciumPhosphate','Feed-grade dicalcium phosphate','फीड ग्रेड डाइकैल्शियम फॉस्फेट',['labelOnly'],'nianpPoultry','DCP calcium phosphate'),
+  product('feedUrea','Feed-grade urea','फीड ग्रेड यूरिया',['npn'],'ureaRisk','NPN carbamide'),
+  product('ureaBlock','Urea–molasses lick block','यूरिया-शीरा चाट ब्लॉक',['npn','labelOnly'],'ureaRisk','UMMB lick'),
+  product('riceDdgs','Rice DDGS','चावल डीडीजीएस',['distillers','variable'],16848,'rice ethanol distillery','byproduct'),
+  product('kitchenWaste','Kitchen or catering leftovers','रसोई या कैटरिंग का बचा खाना',['kitchenWaste'],'asf','swill food waste scraps jhootha','byproduct'),
 ];
 
 // Weight kg, maintenance DM kg, ME Mcal, CP g. ICAR table 9, lactating adults.
@@ -182,6 +214,8 @@ export const SPECIES = {
   cow:{weight:[200,800], dryMax:600, exampleWeight:400},
   goat:{weight:[20,60],dryMax:60,exampleWeight:30,earlyWeeks:10},
   sheep:{weight:[20,50],dryMax:50,exampleWeight:35,earlyWeeks:8},
+  chicken:{monogastric:true},
+  pig:{monogastric:true},
 };
 
 export const POLICY = {
@@ -192,7 +226,9 @@ export const POLICY = {
   minNdf: 28, maxNdf: {lactating:48, dry:65}, minForageNdf: 19, minRoughage: 45,
   smallRuminantFibre: {minNdf:30,minForageNdf:19,minRoughage:55,maxNdf:65},
   dryIntakeRange: [0.90,1.12], energyUpper: 1.18, proteinUpper: 1.35,
-  ingredientMaxShare: {corn:0.20, berseem:0.30, soyMeal:0.18},
+  ingredientMaxShare: {corn:0.20, berseem:0.30, soyMeal:0.18, sunflower:0.12, soyHulls:0.12},
+  grainMaxShare: 0.20,
+  starchReview: {lactating:30,dry:20},
   lactatingStrawMaxShare: 0.25,
   displayTolerance: {dm:0.03, me:0.05, cp:3, ndf:0.1, forageNdf:0.1, ca:0.2, p:0.2, roughage:0.1},
 };

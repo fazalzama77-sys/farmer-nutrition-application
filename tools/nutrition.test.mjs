@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FEEDS} from '../web/data.mjs';
-import {assess, plan, rowNutrients, targets} from '../web/nutrition.mjs';
+import {ALERTS, FEEDS, GROUPS, SOURCES} from '../web/data.mjs';
+import {assess, feedAlerts, plan, rowNutrients, targets} from '../web/nutrition.mjs';
 
 const catalog = Object.fromEntries(FEEDS.map(feed => [feed.id,feed]));
 const buffalo = {species:'buffalo',stage:'lactating',weight:400,milk:8,fat:7,fresh:'established',pregnancy:'none'};
@@ -13,6 +13,78 @@ const current = [
   ['wheatStraw',5],['maizeGreen',14],['bran',1.5],['mustard',0.5],
 ].map(([id,qty]) => ({id,qty,condition:'normal'}));
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);
+
+test('the expanded catalogue has unique bilingual entries and traceable references', () => {
+  assert.equal(new Set(FEEDS.map(feed => feed.id)).size, FEEDS.length);
+  for (const feed of FEEDS) {
+    assert.ok(feed.name.every(Boolean) && GROUPS[feed.group], feed.id);
+    assert.ok(feed.alerts.every(code => Object.hasOwn(ALERTS,code)), feed.id);
+    if (feed.dm != null) assert.ok(feed.dm > 0 && feed.dm <= 100 && feed.form && Number.isInteger(feed.source), feed.id);
+    if (typeof feed.source === 'string') assert.ok(SOURCES[feed.source], feed.id);
+  }
+  near(catalog.corn.broilerMe, 14.9 * 1000 / 4.184);
+  assert.notEqual(catalog.ricePolish.cf,catalog.riceHull.cf);
+  assert.equal(catalog.riceDdgs.dm,null);
+  assert.equal(catalog.soyRaw.broilerMe,null);
+});
+
+test('chicken and pig references keep their stages, units and phosphorus systems distinct', () => {
+  const chicken = targets({species:'chicken',monoStage:'layerPreLay'});
+  assert.equal(chicken.values.ca,2);
+  assert.equal(chicken.values.availableP,.40);
+  assert.equal(chicken.values.moisture,11);
+  assert.equal(chicken.values.sttdP,undefined);
+  const pig = targets({species:'pig',monoStage:'pigGrowth',weight:25});
+  assert.equal(pig.values.me,3300);
+  assert.equal(pig.values.sttdP,.31);
+  assert.equal(pig.values.availableP,undefined);
+  assert.equal(targets({species:'pig',monoStage:'pigGrowth',weight:4.9}).error,'pigWeightRange');
+  assert.equal(targets({species:'pig',monoStage:'sowLactation'}).values.sttdP,.34);
+  assert.equal(targets({species:'chicken',monoStage:'constructor'}).error,'monoStageRequired');
+  assert.equal(plan(stock,catalog,pig,current).status,'restricted');
+});
+
+test('batch estimates weight concentrations by dry matter and preserve incomplete ingredient values', () => {
+  const feeds = {
+    x:{...catalog.corn,dm:90,cp:10,cf:4,p:3,availableP:.20,sttdP:.22,broilerMe:3500,pigMe:3400},
+    y:{...catalog.soyMeal,dm:80,cp:50,cf:8,p:8,sttdP:.70,broilerMe:2000,pigMe:3000},
+  };
+  const rows = [{id:'x',qty:60,price:20},{id:'y',qty:40,price:50}];
+  const broiler = assess(rows,feeds,targets({species:'chicken',monoStage:'broilerStarter'}));
+  near(broiler.totals.cp,(54 * 10 + 32 * 50) / 86);
+  near(broiler.totals.moisture,14);
+  near(broiler.totals.me,(54 * 3500 + 32 * 2000) / 86);
+  assert.equal(broiler.totals.availableP,null);
+  near(broiler.knownShare.availableP,54 / 86);
+  assert.ok(broiler.high.includes('moisture'));
+  assert.equal(broiler.cost,3200);
+  const pig = assess(rows,feeds,targets({species:'pig',monoStage:'pigGrowth',weight:30}));
+  near(pig.totals.sttdP,.9 * (54 * .22 + 32 * .70) / 86);
+  near(pig.totals.p,.9 * (54 * .3 + 32 * .8) / 86);
+  near(pig.totals.me,.9 * (54 * 3400 + 32 * 3000) / 86);
+  assert.ok(!pig.low.includes('cp'));
+});
+
+test('rumen and batch alerts respond to different species and gate unsafe comparisons', () => {
+  const risky = [{id:'corn',qty:8},{id:'bran',qty:1},{id:'cotton',qty:1}];
+  const check = assess(risky,catalog,targets({...buffalo,recentChange:true}));
+  assert.ok(check.alerts.some(alert => alert.id === 'rumenStarch' && alert.feed === null));
+  assert.ok(check.alerts.some(alert => alert.id === 'rumenChange'));
+  assert.ok(!check.alerts.some(alert => alert.id === 'phytate'));
+  const pig = assess(risky,catalog,targets({species:'pig',monoStage:'pigGrowth',weight:35}));
+  assert.ok(pig.alerts.some(alert => alert.id === 'phytate' && /STTD/.test(alert.text[0])));
+  assert.ok(pig.alerts.some(alert => alert.id === 'cerealMold' && /vomitoxin/.test(alert.text[0])));
+  assert.ok(!pig.alerts.some(alert => ['rumenStarch','starch'].includes(alert.id)));
+  assert.notEqual(feedAlerts(catalog.cotton,'buffalo')[0].text[0],feedAlerts(catalog.cotton,'chicken')[0].text[0]);
+  assert.match(feedAlerts(catalog.sorghum,'buffalo')[0].text[0],/convert nitrate to nitrite/);
+  const unknown = assess([{id:'missing',qty:10}],catalog,targets({species:'chicken',monoStage:'broilerStarter'}));
+  assert.equal(unknown.totals.moisture,null);
+  assert.equal(unknown.hold,true);
+  const suspect = current.map((row,i) => i ? row : {...row,condition:'uncertain'});
+  assert.equal(plan(stock,catalog,targets(buffalo),suspect).status,'suspectPlan');
+  const combo = [{id:'feedUrea',qty:.01},{id:'soyRaw',qty:2}];
+  assert.ok(assess(combo,catalog,targets(buffalo)).alerts.some(alert => alert.id === 'npnSoy'));
+});
 
 test('400 kg established buffalo matches the hand calculation', () => {
   const {values,reasons} = targets(buffalo);

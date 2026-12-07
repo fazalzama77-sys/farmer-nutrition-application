@@ -1,10 +1,19 @@
 import {ALERTS, DRY_MAINTENANCE, MAINTENANCE, MILK, POLICY, PREGNANCY, SMALL_RUMINANTS, SPECIES} from './data.mjs';
 import {maximize} from './linear.mjs';
+import {speciesAlert} from './health.mjs';
+import {isMonogastric, monogastricAmounts, monogastricReference} from './monogastric.mjs';
 
 export const nutrientKeys = ['dm','me','cp','ca','p','ndf','forageNdf','roughage'];
 const feedKeys = ['dm','me','cp','ca','p','ndf'];
 const forage = feed => ['fresh','dry'].includes(feed.group);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
+
+export function feedAlerts(feed, species) {
+  return feed.alerts.flatMap(id => {
+    const definition = speciesAlert(id,ALERTS[id],species);
+    return definition ? [{id,feed,...definition}] : [];
+  });
+}
 
 function interpolate(table, value) {
   const i = table.findIndex(row => row[0] >= value);
@@ -21,6 +30,7 @@ function profileContext(profile) {
   const assumptions = [];
   if (profile.estimatedWeight) assumptions.push('weightEstimate');
   if (profile.concern) reasons.push('healthReview');
+  if (profile.recentChange) reasons.push('transitionReview');
   if (profile.grazing) reasons.push('grazingReview');
   if (profile.pregnancy === 'unknown') reasons.push('pregnancyUnknown');
   return {reasons, assumptions};
@@ -31,8 +41,8 @@ function referenceFrom(profile, amounts, reasons, assumptions, milkFat, sources)
   const small = SPECIES[profile.species].earlyWeeks;
   const fibre = small ? POLICY.smallRuminantFibre : POLICY;
   return {values:{dm,me,cp,ca,p,ndf:fibre.minNdf,forageNdf:fibre.minForageNdf,roughage:fibre.minRoughage},
-    reasons, assumptions, milkFat, species:profile.species, stage:profile.stage,
-    maxNdf:small ? fibre.maxNdf : fibre.maxNdf[profile.stage], sources};
+    reasons, assumptions, milkFat, species:profile.species, stage:profile.stage, recentChange:Boolean(profile.recentChange),
+    maxNdf:small ? fibre.maxNdf : fibre.maxNdf[profile.stage], starchReview:POLICY.starchReview[profile.stage], sources};
 }
 
 function smallTargets(profile) {
@@ -62,6 +72,7 @@ function smallTargets(profile) {
 
 export function targets(profile) {
   const {species, stage, weight, milk, fat, fresh, pregnancy} = profile;
+  if (isMonogastric(species)) return monogastricReference(profile);
   if (!Object.hasOwn(SPECIES, species) || !['dry','lactating'].includes(stage) || !finite(weight)) {
     return {error:'invalidProfile'};
   }
@@ -122,13 +133,11 @@ export function assess(rows, catalog, reference) {
   const portions = [];
   let cost = 0;
   let priced = true;
+  let starchDm = 0;
+  let starchComplete = true;
   for (const row of rows) {
     if (!finite(row.qty) || row.qty <= 0) continue;
-    const feed = catalog[row.id];
-    if (!feed) {
-      nutrientKeys.forEach(key => incomplete.add(key));
-      continue;
-    }
+    const feed = catalog[row.id] ?? catalog.unknown ?? {id:row.id,name:['Unidentified feed','अज्ञात आहार'],alerts:['unknown']};
     const values = rowNutrients(row.qty, feed);
     for (const key of nutrientKeys) {
       if (values[key] == null) incomplete.add(key);
@@ -136,12 +145,17 @@ export function assess(rows, catalog, reference) {
     }
     if (finite(row.price) && row.price >= 0) cost += row.price * row.qty;
     else priced = false;
-    const alertsForFeed = new Set(feed.alerts);
-    if (row.condition && row.condition !== 'normal') alertsForFeed.add('suspect');
-    for (const id of alertsForFeed) {
-      alerts.push({id, feed, row, ...ALERTS[id]});
+    if (values.dm == null || !finite(feed.starch)) starchComplete = false;
+    else starchDm += values.dm * feed.starch / 100;
+    alerts.push(...feedAlerts(feed,reference?.species).map(alert => ({...alert,row})));
+    if (row.condition && row.condition !== 'normal') {
+      alerts.push({id:'suspect',feed,row,...ALERTS.suspect});
     }
     portions.push({feed, row, values});
+  }
+  const result = {alerts, portions, cost:priced && portions.length ? cost : null, empty:!portions.length};
+  if (reference?.mono && reference.values) {
+    return {...result,...monogastricAmounts(portions,reference),hold:alerts.some(alert => alert.level === 'hold')};
   }
   for (const key of ['ndf','forageNdf','roughage']) {
     if (incomplete.has('dm') || totals.dm === 0) incomplete.add(key);
@@ -161,18 +175,26 @@ export function assess(rows, catalog, reference) {
     }
     if (!incomplete.has('ndf') && totals.ndf > reference.maxNdf + POLICY.displayTolerance.ndf) high.push('ndf');
   }
-  return {totals, incomplete, low, high, alerts, portions, cost:priced && portions.length ? cost : null,
-    hold:alerts.some(alert => alert.level === 'hold'), empty:!portions.length};
+  const knownStarch = !incomplete.has('dm') && totals.dm > 0 ? 100 * starchDm / totals.dm : null;
+  const mixAlert = id => alerts.push({id,feed:null,...ALERTS[id]});
+  if (values && portions.length) {
+    if (low.includes('forageNdf') || knownStarch > reference.starchReview) mixAlert('rumenStarch');
+    if (reference.recentChange) mixAlert('rumenChange');
+    if (alerts.some(alert => alert.id === 'npn') && alerts.some(alert => alert.id === 'trypsin')) mixAlert('npnSoy');
+  }
+  return {...result, totals, incomplete, low, high, starch:starchComplete ? knownStarch : null,
+    starchMinimum:knownStarch, hold:alerts.some(alert => alert.level === 'hold')};
 }
 
 export function plan(available, catalog, reference, current, method = 'nearby') {
-  if (!reference?.values || reference.reasons.length) return {status:'restricted', excluded:[]};
+  if (!reference?.values || reference.mono || reference.reasons.length) return {status:'restricted', excluded:[]};
+  if (current.some(row => row.qty > 0 && ['suspect','uncertain'].includes(row.condition))) return {status:'suspectPlan', excluded:[]};
   const target = reference.values;
   const unique = [...new Map(available.map(row => [row.id, row])).values()];
   const eligible = unique.filter(row => {
     const feed = catalog[row.id];
-    return feed && !feed.custom && row.condition === 'normal' && finite(row.max) && row.max > 0
-      && feedKeys.every(key => finite(feed[key])) && !feed.alerts.some(id => ALERTS[id].level === 'hold');
+    return feed && !feed.custom && feed.solverEligible !== false && row.condition === 'normal' && finite(row.max) && row.max > 0
+      && feedKeys.every(key => finite(feed[key])) && !feedAlerts(feed,reference.species).some(alert => alert.level === 'hold');
   });
   const eligibleIds = new Set(eligible.map(row => row.id));
   const excluded = unique.filter(row => !eligibleIds.has(row.id));
@@ -200,7 +222,10 @@ export function plan(available, catalog, reference, current, method = 'nearby') 
     add(terms('dm').map((dm, i) => target[key] / 100 * dm - coefficients[i][key]), 0);
   }
   add(terms('dm').map((dm, i) => coefficients[i].ndf - reference.maxNdf / 100 * dm), 0);
-  const straw = row => ['wheatStraw','riceStraw'].includes(row.id);
+  const straw = row => catalog[row.id].straw;
+  const grain = row => catalog[row.id].group === 'energy' && catalog[row.id].starch >= 35;
+  add(terms('dm').map((dm,i) => (Number(grain(eligible[i])) - POLICY.grainMaxShare) * dm),0);
+  add(terms('dm').map((dm,i) => ((catalog[eligible[i].id].starch ?? 0) - reference.starchReview) * dm),0);
   if (reference.stage === 'lactating') {
     add(terms('dm').map((dm, i) => (Number(straw(eligible[i])) - POLICY.lactatingStrawMaxShare) * dm), 0);
   }
@@ -229,7 +254,11 @@ export function plan(available, catalog, reference, current, method = 'nearby') 
     return limit && amounts[i] * coefficients[i].dm > limit * check.totals.dm + 0.002;
   });
   const strawDm = rows.filter(straw).reduce((total,row) => total + rowNutrients(row.qty,catalog[row.id]).dm, 0);
+  const grainDm = rows.filter(grain).reduce((total,row) => total + rowNutrients(row.qty,catalog[row.id]).dm, 0);
   const excessStraw = reference.stage === 'lactating' && strawDm > POLICY.lactatingStrawMaxShare * check.totals.dm + 0.002;
-  if (check.empty || check.low.length || check.high.length || excessive || excessStraw) return {status:'infeasible', excluded};
+  const excessGrain = grainDm > POLICY.grainMaxShare * check.totals.dm + 0.002;
+  if (check.empty || check.low.length || check.high.length || excessive || excessStraw || excessGrain || check.starchMinimum > reference.starchReview + 0.01) {
+    return {status:'infeasible', excluded};
+  }
   return {status:'found', rows, check, excluded};
 }
